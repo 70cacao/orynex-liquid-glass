@@ -8,6 +8,9 @@ website.
 
 **Made by Micha Noel Donges · Orynex AI**
 
+**[Get Orynex](https://github.com/70cacao/Orynex)** (the free Windows AI desktop assistant this glass comes from) ·
+**[Orynex on YouTube](https://www.youtube.com/@OrynexAI-Assistant)** · [Demo page](index.html)
+
 ![The lens, the pill, the card and the dock over moving type](docs/demo-colour.jpg)
 
 | Over page content (SVG lens) | On the graphics card (WebGL) |
@@ -128,6 +131,9 @@ Read the full terms in [`LICENSE`](LICENSE). Need something else? Open an issue.
 
 Created by **Micha Noel Donges · Orynex AI**. The lens model comes from Orynex, the Windows 11 AI
 desktop assistant, where it runs as a native shader behind the bar, the island and the widgets.
+
+- **Orynex** (download, free): https://github.com/70cacao/Orynex
+- **YouTube**, short clips of what Orynex can do: https://www.youtube.com/@OrynexAI-Assistant
 
 If you use it, a little *"Glass by Orynex"* link makes our day:
 
