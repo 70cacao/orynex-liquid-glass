@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orynex Liquid Glass — WebGL hero example</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0b0b0c; color: #f5f2ec; }
+  .hero { position: relative; height: 100vh; }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hero h1 { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; font-size: 22px; letter-spacing: .08em; text-shadow: 0 1px 3px rgba(0,0,0,.7); pointer-events: none; }
+  p { max-width: 640px; margin: 48px auto; padding: 0 24px; }
+</style>
+</head>
+<body>
+  <section class="hero">
+    <canvas id="hero"></canvas>
+    <h1>GLASS ON THE GPU</h1>
+  </section>
+  <p>The glass above runs as a WebGL shader on the graphics card, in every browser. It bends a picture you hand it: an &lt;img&gt;, a &lt;video&gt; or a &lt;canvas&gt;. Drag the shapes.</p>
+
+  <script src="../orynex-glass.js"></script>
+  <script>
+    // Your picture. Use your own: const img = new Image(); img.src = "hero.jpg"; img.onload = () => glass.setSource(img);
+    // (Same origin, or a server that sends CORS headers.) Here we paint one, so the example needs no files.
+    const pic = document.createElement("canvas");
+    pic.width = 1600; pic.height = 1000;
+    const c = pic.getContext("2d");
+    const g = c.createLinearGradient(0, 0, 1600, 1000);
+    g.addColorStop(0, "#0d2a52"); g.addColorStop(0.5, "#ff5a1f"); g.addColorStop(1, "#ffc21a");
+    c.fillStyle = g; c.fillRect(0, 0, 1600, 1000);
+    c.font = "900 220px system-ui, sans-serif"; c.fillStyle = "rgba(255,255,255,.85)";
+    c.fillText("ORYNEX", 140, 420); c.fillText("GLASS", 260, 680);
+
+    const canvas = document.getElementById("hero");
+    const glass = OrynexGlass.webgl(canvas, {
+      source: pic,
+      shapes: [
+        // x, y = centre in CSS px inside the canvas; merge > 0 lets shapes flow into each other
+        { x: innerWidth / 2, y: innerHeight / 2, width: 360, height: 96, radius: 48 },
+        { x: innerWidth / 2 - 120, y: innerHeight / 2 + 140, width: 72, height: 72, merge: 30 },
+        { x: innerWidth / 2 + 120, y: innerHeight / 2 + 140, width: 72, height: 72, merge: 30 },
+      ],
+    });
+    if (!glass) document.querySelector(".hero h1").textContent = "No WebGL in this browser";
+
+    // Drag any shape with the pointer
+    let drag = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      const i = glass.hit(e.offsetX, e.offsetY);
+      if (i < 0) return;
+      drag = { s: glass.shapes[i], dx: e.offsetX - glass.shapes[i].x, dy: e.offsetY - glass.shapes[i].y };
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      drag.s.x = e.offsetX - drag.dx; drag.s.y = e.offsetY - drag.dy;
+      glass.invalidate();                // redraw once
+    });
+    canvas.addEventListener("pointerup", () => (drag = null));
+  </script>
+</body>
+</html>

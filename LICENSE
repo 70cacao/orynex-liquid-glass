@@ -1,0 +1,101 @@
+Orynex Liquid Glass License 1.0
+
+Copyright (c) 2026 Micha Noel Donges · Orynex AI
+https://github.com/70cacao/orynex-liquid-glass
+
+In short (the full terms below are what count):
+  - Use it for free, in private and in commercial work.
+  - It may be a part of what you sell, but not the main part or a substantial part of it.
+  - Do not sell it, or pass it off, as your own.
+  - Keep the copyright notice in the code. A visible link to Orynex is welcome, not required.
+
+-------------------------------------------------------------------------------------------------
+
+1. Definitions
+
+   "Software" means the files of this repository, including the source code, the shaders, the lens
+   mathematics, the demo pages, the examples and the documentation, and any part of them.
+
+   "Derivative" means any work based on the Software, including modified, translated, ported or
+   re-implemented versions of the Software's code or shaders.
+
+   "Product" means anything you make available to others, whether paid or free: for example a
+   website, a web or desktop application, a mobile app, a game, a hosted service, a plugin, a
+   template, a library or a piece of client work.
+
+   "You" means the person or legal entity exercising the rights granted by this license.
+
+2. Grant
+
+   Subject to the conditions of this license, the copyright holder grants You a free, worldwide,
+   non-exclusive, non-transferable license to use, copy, modify and run the Software and
+   Derivatives, and to include them in Products, for private and for commercial purposes.
+
+3. Commercial use: as a component only
+
+   You may use the Software or a Derivative in a commercial Product only if the Software is not the
+   primary part, and not a substantial part, of what the Product offers or of its value.
+
+   Allowed, for example:
+     - a commercial website, online shop, web app, SaaS or desktop app that uses the glass for its
+       navigation bar, cards, buttons, dialogs or other interface elements;
+     - websites and apps that an agency or freelancer builds for paying clients;
+     - games and media that use the glass as part of their interface or visuals.
+
+   Not allowed, for example:
+     - selling, renting or licensing the Software or a Derivative as a library, UI kit, component,
+       template, theme, plugin, extension, snippet collection, design asset or effect pack;
+     - any Product whose main purpose or main selling point is the glass effect itself, such as a
+       "liquid glass" generator, editor, builder or paid effect;
+     - offering the Software or a Derivative as a paid service on its own (for example a paid API
+       that renders the glass).
+
+   If you are unsure whether your use is allowed, or you want to use the Software beyond these
+   limits, ask the copyright holder through the repository's issue tracker for a separate license.
+
+4. No passing off
+
+   You may not claim to be the author of the Software or of the lens it implements. You may not
+   sell, sublicense or redistribute the Software, or a Derivative that is substantially similar to
+   it, as your own work, whether under your name or under no name.
+
+5. Notices
+
+   You must keep the copyright notice and the license reference at the top of `orynex-glass.js`
+   (or an equivalent notice naming "Micha Noel Donges · Orynex AI" and linking to this repository)
+   in every copy of the Software's source code that You include in a Product or share.
+
+   A visible credit in your Product, such as a link reading "Glass by Orynex" to
+   https://github.com/70cacao/orynex-liquid-glass, is appreciated but not required.
+
+6. Sharing the source
+
+   You may share copies of the Software, and of Derivatives, free of charge, provided that You
+   include this license unchanged, keep the notices described in section 5, and clearly mark what
+   You changed. Shared copies and Derivatives remain under this license.
+
+7. Names and trademarks
+
+   This license does not grant permission to use the names "Orynex", "Orynex AI" or
+   "Micha Noel Donges", or any logo, to endorse or promote a Product or as the name of a Product,
+   except as needed to give the credit described in section 5.
+
+8. Termination
+
+   If You break a condition of this license, your rights under it end automatically. They are
+   reinstated if You end the breach within 30 days after becoming aware of it, unless the copyright
+   holder has terminated your rights in writing before that.
+
+9. No warranty, limitation of liability
+
+   The Software is provided "as is", without warranty of any kind, express or implied, including
+   but not limited to the warranties of merchantability, fitness for a particular purpose and
+   non-infringement. To the extent permitted by applicable law, the copyright holder is not liable
+   for any claim, damages or other liability, whether in contract, tort or otherwise, arising from,
+   out of or in connection with the Software or its use. Liability for intent and gross negligence
+   remains unaffected where the law does not allow it to be excluded.
+
+10. Governing law
+
+   This license is governed by the laws of the Federal Republic of Germany. If a provision of this
+   license is invalid, the remaining provisions remain in effect.

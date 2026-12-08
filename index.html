@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orynex Liquid Glass — Demo</title>
+<meta name="description" content="Orynex Liquid Glass: a real refracting glass lens for the web. Free, no dependencies. Made by Micha Noel Donges · Orynex AI.">
+<style>
+:root {
+  --s: 1;          /* size of the demo's glass */
+  --og-tint: 0.1;  /* tint inside the glass (0 = perfectly clear) */
+  --ink: #f5f2ec;
+  --accent: #ff5a1f;
+  --teal: #16b3a3;
+  --sun: #ffc21a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #0b0b0c; color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* ---------------- The scene behind the glass ---------------- */
+.scene { position: relative; overflow: hidden; }
+#colour { min-height: 120vh; padding: 14vh 0 10vh; }
+.blob { position: absolute; border-radius: 50%; opacity: 0.9; animation: drift 18s ease-in-out infinite alternate; }
+.blob.b1 { width: 46vmax; height: 46vmax; left: -8vmax; top: 6vh; background: radial-gradient(circle at 40% 40%, #ff6a2a, #e8361a 45%, transparent 70%); }
+.blob.b2 { width: 40vmax; height: 40vmax; right: -6vmax; top: 30vh; background: radial-gradient(circle, #18c2b0, #0b7f86 50%, transparent 70%); animation-duration: 22s; animation-delay: -6s; }
+.blob.b3 { width: 30vmax; height: 30vmax; left: 34vw; top: 62vh; background: radial-gradient(circle, #ffd23a, #f29f05 50%, transparent 70%); animation-duration: 26s; animation-delay: -12s; }
+.blob.b4 { width: 24vmax; height: 24vmax; left: 58vw; top: -4vh; background: radial-gradient(circle, #3d7bff, #1b3fbf 50%, transparent 70%); animation-duration: 20s; animation-delay: -3s; }
+@keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(8vw, -6vh) scale(1.12); } }
+.rows { position: relative; display: grid; gap: 0.6vh; }
+.row { white-space: nowrap; font: 900 clamp(64px, 11vw, 176px)/0.92 "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; animation: slide 46s linear infinite; }
+.row span { display: inline-block; padding-right: 0.35em; }
+.row.r2 { animation-direction: reverse; animation-duration: 38s; }
+.row.r3 { animation-duration: 54s; }
+.row.r4 { animation-direction: reverse; animation-duration: 42s; }
+.row .fill { color: var(--accent); }
+.row .teal { color: var(--teal); }
+.row .line { color: transparent; -webkit-text-stroke: 2px rgba(255, 255, 255, 0.28); }
+@keyframes slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+#gpu { height: 100vh; min-height: 560px; background: #0b0b0c; touch-action: pan-y; }
+#gpu canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#gpu canvas.over { cursor: grab; }
+#gpu canvas.drag { cursor: grabbing; }
+.gpu-head { position: absolute; left: 6vw; top: 12vh; max-width: 430px; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); }
+.gpu-head h2 { font: 800 30px/1.1 "Segoe UI", system-ui, sans-serif; margin: 0 0 8px; }
+.gpu-head p { margin: 0 0 12px; font-size: 14.5px; opacity: 0.92; }
+.gpu-head button { pointer-events: auto; font: inherit; font-size: 13px; color: var(--ink); background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.gpu-head button:hover { background: rgba(255, 255, 255, 0.2); }
+.gpu-info { display: block; margin-top: 8px; font: 600 11.5px/1.4 Consolas, monospace; opacity: 0.75; }
+.gpu-label { position: absolute; left: 0; top: 0; pointer-events: none; display: grid; justify-items: start; gap: 2px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); will-change: transform; }
+.gpu-label span { font-size: 12.5px; opacity: 0.9; }
+.gpu-label b { font: 300 40px/1 "Segoe UI", system-ui, sans-serif; }
+.gpu-nogl { display: none; position: absolute; left: 6vw; bottom: 14vh; max-width: 420px; }
+#gpu.nogl .gpu-nogl { display: block; }
+#gpu.nogl .gpu-label { display: none; }
+
+#grid {
+  min-height: 110vh; padding: 12vh 6vw;
+  background: linear-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, rgba(255, 255, 255, 0.13) 1px, transparent 1px) 0 0 / 32px 32px, #14161a;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px; align-content: start;
+}
+.tile { min-height: 220px; border-radius: 6px; position: relative; overflow: hidden; }
+.t-check { background: repeating-conic-gradient(#f5f2ec 0 25%, #111 0 50%) 0 0 / 28px 28px; }
+.t-rings { background: repeating-radial-gradient(circle at 50% 50%, #ffc21a 0 6px, #111 6px 14px); }
+.t-diag { background: repeating-linear-gradient(45deg, #ff5a1f 0 10px, #f5f2ec 10px 20px, #16b3a3 20px 30px, #111 30px 40px); }
+.t-sky { background: linear-gradient(#0d2a52, #3b7bd6 45%, #ffb36b 70%, #2a1a12 71%, #0d0d0d); }
+.t-sky::after { content: ""; position: absolute; left: 62%; top: 38%; width: 70px; height: 70px; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 40px #ffd27a; }
+.t-type { background: #f5f2ec; color: #141414; padding: 14px 16px; font: 600 13px/1.35 Consolas, "Cascadia Mono", monospace; }
+.t-type b { font: 900 64px/1 "Segoe UI", system-ui, sans-serif; display: block; letter-spacing: -0.03em; }
+.t-lines { background: repeating-linear-gradient(0deg, #f5f2ec 0 1px, #111 1px 8px); }
+.tile .tag { position: absolute; left: 10px; bottom: 8px; font: 700 11px/1 Consolas, monospace; background: #000c; color: #fff; padding: 4px 6px; border-radius: 4px; }
+
+#text { background: #f6f3ec; color: #1b1b1b; padding: 14vh 6vw 16vh; color-scheme: light; }
+.article { max-width: 760px; margin: 0 auto; }
+.article h1 { font: 800 clamp(38px, 6vw, 64px)/1.02 "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; margin: 0 0 18px; }
+.article h2 { font: 700 26px/1.2 "Segoe UI", system-ui, sans-serif; margin: 40px 0 10px; }
+.article p { font-size: 18px; line-height: 1.6; margin: 0 0 16px; }
+.article a { color: #1450d8; }
+.article code, .article pre { font: 14px/1.5 Consolas, "Cascadia Mono", monospace; background: #e9e4d8; border-radius: 6px; }
+.article code { padding: 1px 5px; }
+.article pre { padding: 14px 16px; overflow-x: auto; }
+.article table { border-collapse: collapse; width: 100%; font-size: 16px; margin: 10px 0 20px; }
+.article th, .article td { border-bottom: 1px solid #cfc8b8; padding: 8px 10px; text-align: left; }
+.article small { display: block; font-size: 12px; color: #555; line-height: 1.5; }
+.article .lead { font-size: 22px; color: #3a3a3a; }
+#stripes { height: 50vh; background: repeating-linear-gradient(90deg, #ff5a1f 0 60px, #ffc21a 60px 120px, #16b3a3 120px 180px, #f5f2ec 180px 240px, #111 240px 300px); }
+footer { padding: 28px 6vw 120px; background: #0b0b0c; font-size: 13px; opacity: 0.85; }
+footer a { color: var(--ink); }
+
+.still .scene *, .still .scene { animation-play-state: paused !important; }
+
+/* ---------------- The demo's glass (the material itself comes from orynex-glass.js) ---------------- */
+.glass { position: fixed; z-index: 10; color: var(--ink); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 8px rgba(0, 0, 0, 0.35); }
+[data-drag] { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+[data-drag].dragging { cursor: grabbing; }
+
+#nav { top: 18px; left: 50%; transform: translateX(-50%); height: calc(54px * var(--s)); padding: 0 calc(10px * var(--s)) 0 calc(22px * var(--s)); border-radius: 999px; display: flex; align-items: center; gap: calc(6px * var(--s)); font-size: calc(15px * var(--s)); white-space: nowrap; }
+#nav strong { margin-right: calc(10px * var(--s)); letter-spacing: 0.01em; }
+#nav a { color: var(--ink); text-decoration: none; padding: calc(7px * var(--s)) calc(13px * var(--s)); border-radius: 999px; transition: background-color 0.15s; }
+#nav a:hover { background: rgba(255, 255, 255, 0.12); }
+#lens { left: 9vw; top: 30vh; width: calc(170px * var(--s)); height: calc(170px * var(--s)); border-radius: 50%; }
+#pill { left: 14vw; top: 62vh; width: calc(330px * var(--s)); height: calc(96px * var(--s)); border-radius: 999px; }
+#card { left: 34vw; top: 18vh; width: calc(230px * var(--s)); height: calc(136px * var(--s)); border-radius: calc(24px * var(--s)); padding: calc(16px * var(--s)) calc(18px * var(--s)); display: flex; flex-direction: column; justify-content: space-between; }
+#card .k-top { font-size: calc(13px * var(--s)); opacity: 0.9; }
+#card .k-big { font: 300 calc(44px * var(--s))/1 "Segoe UI", system-ui, sans-serif; }
+#card .k-sub { font-size: calc(11.5px * var(--s)); opacity: 0.85; }
+
+/* The settings panel is large: as a lens it alone cost half the frame time. It stays frosted glass. */
+#panel {
+  position: fixed; z-index: 12; right: 22px; top: 92px; width: 300px; border-radius: 26px; padding: 18px 18px 14px;
+  background: rgb(12 12 14 / 0.42); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18), inset 1.5px 1.5px 0 -0.5px rgba(255, 255, 255, 0.2), 0 14px 34px -16px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+#panel h2 { margin: 0 0 2px; font-size: 18px; }
+#panel .by { margin: 0 0 6px; font-size: 12px; opacity: 0.8; }
+#panel .by a { color: var(--ink); }
+#panel .mode { margin: 0 0 12px; font-size: 12.5px; opacity: 0.85; }
+#panel .mode i { font-style: normal; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); margin-right: 6px; vertical-align: 1px; }
+#panel .mode.fb i { background: var(--sun); }
+.ctl { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; margin: 0 0 9px; font-size: 13px; }
+.ctl output { font: 600 12px/1 Consolas, monospace; opacity: 0.85; }
+.ctl input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
+.ctl select { grid-column: 1 / -1; font: inherit; font-size: 13px; color: var(--ink); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; padding: 4px 6px; }
+.ctl select option { color: #111; }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; cursor: pointer; }
+.chk input { accent-color: var(--accent); }
+.chk input:disabled + span { opacity: 0.5; }
+#panel .hint { font-size: 12px; opacity: 0.8; margin: 10px 0 0; line-height: 1.4; }
+#panel button.reset { margin-top: 8px; font: inherit; font-size: 12px; color: var(--ink); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+#panel button.reset:hover { background: rgba(255, 255, 255, 0.18); }
+#panel .toggle { display: none; }
+#panel .body { display: block; }
+
+/* ---------------- Dock: swap, drop, plop ---------------- */
+#dock { position: fixed; z-index: 11; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: calc(14px * var(--s)); }
+.morph { position: relative; flex: none; }
+.morph-glass { position: absolute; inset: 0; display: none; pointer-events: none; }
+.og-lens .morph.ready .morph-glass { display: block; }
+.morph-glass::before, .morph-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: none 0 0 / 100% 100% no-repeat; }
+.morph-glass::before { background-image: var(--og-smap, none); }
+.morph-glass::after { background-image: var(--og-lmap, none); opacity: min(1, calc(0.9 * var(--og-k, 1))); }
+.morph-btn { position: absolute; left: 0; top: 0; border: 0; padding: 0; margin: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; display: grid; place-items: center; transform-origin: 50% 50%; will-change: transform; }
+.morph-btn svg, .plop svg { width: 44%; height: 44%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.morph-btn:focus-visible, .plop:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* Without the lens (other browsers, or while the drops are still being computed): every icon is its
+   own frosted circle and a goo filter draws the flowing together. */
+:root:not(.og-lens) .morph-btn, .og-lens .morph:not(.ready) .morph-btn {
+  background: rgb(12 12 14 / var(--og-tint));
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2), inset 1.5px 1.5px 0 -0.5px rgba(255, 255, 255, 0.22);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6);
+}
+.morph-goo { position: absolute; inset: 0; pointer-events: none; display: none; filter: url(#goo); }
+:root:not(.og-lens) .morph-goo { display: block; }
+.morph-goo span { position: absolute; left: 0; top: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.plop { position: relative; flex: none; width: calc(64px * var(--s)); height: calc(64px * var(--s)); border-radius: 50%; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; color: var(--ink); }
+.plop.is-on svg { color: var(--sun); }
+.plop.go { animation: plop 0.3s cubic-bezier(0.3, 0.7, 0.4, 1); }
+@keyframes plop { 0% { transform: scale(1, 1); } 28% { transform: scale(0.84, 0.88); } 60% { transform: scale(1.09, 1.04); } 82% { transform: scale(0.97, 0.99); } 100% { transform: scale(1, 1); } }
+#warm { position: fixed; left: 0; top: 0; opacity: 0.001; pointer-events: none; z-index: 0; }
+
+@media (max-width: 760px) {
+  :root { --s: 0.8; }
+  #swap { order: 0; } .plop { order: 1; } #drop { order: 2; }
+  #nav strong { display: none; }
+  #pill { top: 50vh; }
+  #lens { left: 16px; }
+  #pill { left: 16px; width: min(calc(330px * var(--s)), calc(100vw - 32px)); }
+  #card { left: auto; right: 16px; }
+  #dock { flex-wrap: wrap; justify-content: center; width: calc(100vw - 24px); row-gap: 8px; }
+  #panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 200px; max-height: 46vh; overflow: auto; padding: 12px 14px; }
+  #panel .toggle { display: inline-block; float: right; font: inherit; font-size: 12px; color: var(--ink); background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+  #panel.closed .body { display: none; }
+  .gpu-head { left: 16px; right: 16px; top: 90px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ======================= The scene (scrolls under the glass) ======================= -->
+<main>
+  <section id="colour" class="scene" aria-label="Colourful background">
+    <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div>
+    <div class="rows" aria-hidden="true">
+      <div class="row r1"><span class="line">GLASS</span><span class="fill">LIGHT</span><span class="line">REFRACT</span><span class="teal">EDGE</span><span class="line">GLASS</span><span class="fill">LIGHT</span><span class="line">REFRACT</span><span class="teal">EDGE</span></div>
+      <div class="row r2"><span class="fill">LENS</span><span class="line">RIM</span><span class="teal">GLASS</span><span class="line">ORYNEX</span><span class="fill">LENS</span><span class="line">RIM</span><span class="teal">GLASS</span><span class="line">ORYNEX</span></div>
+      <div class="row r3"><span class="line">REFRACT</span><span class="teal">LIGHT</span><span class="line">GLASS</span><span class="fill">RIM</span><span class="line">REFRACT</span><span class="teal">LIGHT</span><span class="line">GLASS</span><span class="fill">RIM</span></div>
+      <div class="row r4"><span class="fill">EDGE</span><span class="line">LENS</span><span class="teal">REFRACT</span><span class="line">GLASS</span><span class="fill">EDGE</span><span class="line">LENS</span><span class="teal">REFRACT</span><span class="line">GLASS</span></div>
+    </div>
+  </section>
+
+  <section id="gpu" class="scene" aria-label="Glass on the graphics card">
+    <canvas id="gpu-canvas" aria-hidden="true"></canvas>
+    <div class="gpu-label" id="gpu-label" aria-hidden="true"><span>Card</span><b>GPU</b></div>
+    <div class="gpu-head">
+      <h2>On the graphics card</h2>
+      <p>This section is a WebGL shader: the same lens as Orynex' desktop shader, in every browser, Mac included. Drag the shapes around. The three drops flow into each other when they come close; a click makes one plop.</p>
+      <button type="button" id="gpu-swap">Swap drops</button>
+      <span class="gpu-info" id="gpu-info"></span>
+    </div>
+    <p class="gpu-nogl">This browser offers no WebGL, so the graphics-card glass is missing here.</p>
+  </section>
+
+  <section id="grid" class="scene" aria-label="Grids and edges">
+    <div class="tile t-check"><span class="tag">Checkerboard · corners</span></div>
+    <div class="tile t-rings"><span class="tag">Rings · curvature</span></div>
+    <div class="tile t-diag"><span class="tag">Diagonal stripes</span></div>
+    <div class="tile t-lines"><span class="tag">Fine lines</span></div>
+    <div class="tile t-sky"><span class="tag">Sky · sun</span></div>
+    <div class="tile t-type"><b>Aa Gg 09</b>Small type under the glass: at the rim it bends round the edge, in the middle it stays sharp and readable. 0123456789 — {}[]()&lt;&gt;</div>
+  </section>
+
+  <section id="text" class="scene" aria-label="An ordinary web page">
+    <article class="article">
+      <h1>How glass bends light</h1>
+      <p class="lead">An ordinary page with body text, a table and code. Drag the lens or the pill across this paragraph: in the middle the letters stay sharp, towards the rim the glass pulls them inwards.</p>
+      <p>A thick, rounded rod of glass works like a lens. Where its surface is flat, light passes almost straight through. The steeper the surface gets towards the rim, the more the light bends. Right at the edge the bend is so strong that you see what actually lies on the other side of the pane, mirrored.</p>
+      <p>Because red, green and blue light bend by slightly different amounts, a narrow colour fringe appears at the very edge. The rounding catches the light as a bright crescent at the top and holds a soft shadow at the bottom. There is no tint and no blur in the middle: the glass is clear.</p>
+      <h2>The numbers</h2>
+      <table>
+        <tr><th>Pane</th><th>Lens depth</th><th>Magnification</th><th>Bends across the middle</th></tr>
+        <tr><td>Small pill (96 px high)</td><td>48 px</td><td>≈ 1.07×</td><td>yes, mirrored</td></tr>
+        <tr><td>Round button (64 px)</td><td>32 px</td><td>1.10×</td><td>yes</td></tr>
+        <tr><td>Large card (300 px wide)</td><td>64 px</td><td>1.03×</td><td>no, only at the rim</td></tr>
+      </table>
+      <h2>Put it on your own elements</h2>
+      <p>Load one script, then give any element the attribute <code>data-orynex-glass</code>. Each element gets its own filter, made for its exact size and corner radius:</p>
+      <pre>&lt;script src="orynex-glass.js"&gt;&lt;/script&gt;
+&lt;nav data-orynex-glass style="border-radius: 999px"&gt;…&lt;/nav&gt;
+&lt;script&gt;OrynexGlass.attachAll();&lt;/script&gt;</pre>
+      <p>Everything else is in the <a href="https://github.com/70cacao/orynex-liquid-glass">README on GitHub</a>. Below follows some small print, so you can watch fine type travel under the edge.</p>
+      <small>Small print: this page loads nothing from the network, uses no libraries and stores nothing. The lens maps are computed in the browser when the page loads, laid into the SVG filter as small PNG images and reused as long as a pane keeps its size. 0123456789 · ABCDEFGHIJKLMNOPQRSTUVWXYZ · abcdefghijklmnopqrstuvwxyz</small>
+    </article>
+  </section>
+  <section id="stripes" class="scene" aria-label="Stripes"></section>
+  <footer>Orynex Liquid Glass — made by Micha Noel Donges · Orynex AI. Free for private and commercial use, see <a href="https://github.com/70cacao/orynex-liquid-glass/blob/main/LICENSE">LICENSE</a>.</footer>
+</main>
+
+<!-- ======================= Glass ======================= -->
+<nav id="nav" class="glass" data-orynex-glass data-drag aria-label="Sections">
+  <strong>Orynex Glass</strong>
+  <a href="#colour">Colour</a><a href="#gpu">GPU</a><a href="#grid">Grid</a><a href="#text">Text</a>
+</nav>
+<div id="lens" class="glass" data-orynex-glass data-drag title="Drag me"></div>
+<div id="pill" class="glass" data-orynex-glass data-drag title="Drag me"></div>
+<div id="card" class="glass" data-orynex-glass data-drag title="Drag me">
+  <span class="k-top">Glass card</span>
+  <span class="k-big">21°</span>
+  <span class="k-sub">Clear in the middle, bent at the rim</span>
+</div>
+
+<aside id="panel" data-drag aria-label="Settings">
+  <button class="toggle" type="button" id="toggle" aria-expanded="true">Hide</button>
+  <h2>Orynex Liquid Glass</h2>
+  <p class="by">by Micha Noel Donges · <a href="https://github.com/70cacao/orynex-liquid-glass">Orynex AI</a></p>
+  <div class="body">
+    <p class="mode" id="mode"><i></i><span>…</span></p>
+    <label class="ctl">Quality <output id="o-fps">… fps</output>
+      <select id="quality">
+        <option value="auto">Automatic</option>
+        <option value="fast">Fast (no fringe)</option>
+        <option value="balanced">Balanced (with fringe)</option>
+        <option value="high">High (like Orynex, slow)</option>
+      </select>
+    </label>
+    <label class="ctl">Refraction <output id="o-bend">50</output><input id="bend" type="range" min="0" max="100" value="50"></label>
+    <label class="ctl">Gloss <output id="o-gloss">50</output><input id="gloss" type="range" min="0" max="100" value="50"></label>
+    <label class="ctl">Colour fringe <output id="o-fringe">50</output><input id="fringe" type="range" min="0" max="100" value="50"></label>
+    <label class="ctl">Size <output id="o-size">100 %</output><input id="size" type="range" min="70" max="140" value="100"></label>
+    <label class="ctl">Tint <output id="o-tint">10 %</output><input id="tint" type="range" min="0" max="60" value="10"></label>
+    <label class="chk"><input id="move" type="checkbox" checked><span>Background moves</span></label>
+    <label class="chk"><input id="soft" type="checkbox" checked><span>Soft corners (no crease on the diagonal)</span></label>
+    <label class="chk"><input id="fallback" type="checkbox"><span>Show the fallback (like Firefox/Safari)</span></label>
+    <button class="reset" id="reset" type="button">Reset</button>
+    <p class="hint">Drag the lens, the pill, the card, the bar and this panel. Scroll so text runs under the glass. Bottom: click an icon to swap, the group of three is a drop, the round buttons plop.</p>
+  </div>
+</aside>
+
+<div id="dock">
+  <div class="morph" id="swap" aria-label="Swap two icons">
+    <div class="morph-glass"></div>
+    <div class="morph-goo"><span></span><span></span></div>
+    <button class="morph-btn" type="button" aria-label="Sun (swap)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+    </button>
+    <button class="morph-btn" type="button" aria-label="Moon (swap)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg>
+    </button>
+  </div>
+  <div class="morph" id="drop" aria-label="Drop: three icons">
+    <div class="morph-glass"></div>
+    <div class="morph-goo"><span></span><span></span><span></span></div>
+    <button class="morph-btn" type="button" aria-label="Back"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 6v12L3 12zM20 6v12l-8-6z"/></svg></button>
+    <button class="morph-btn" type="button" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
+    <button class="morph-btn" type="button" aria-label="Forward"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 6v12l8-6zM4 6v12l8-6z"/></svg></button>
+  </div>
+  <button class="plop" data-orynex-glass type="button" aria-label="Bolt (plops)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z"/></svg>
+  </button>
+  <button class="plop" data-orynex-glass type="button" aria-label="Heart (plops)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-7.5-10.3A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.6c0 5.7-7.5 10.3-7.5 10.3z"/></svg>
+  </button>
+</div>
+<div id="warm" aria-hidden="true"></div>
+
+<!-- Goo filter for the fallback (a normal CSS filter, every browser has it) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="goo" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="7"/>
+    <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"/>
+  </filter>
+</svg>
+
+<script src="orynex-glass.js"></script>
+<script>
+(() => {
+  "use strict";
+  const G = window.OrynexGlass;
+  const A = G.advanced;
+  const root = document.documentElement;
+  const $ = (id) => document.getElementById(id);
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const query = new URLSearchParams(location.search);
+  const scaleNow = () => parseFloat(getComputedStyle(root).getPropertyValue("--s")) || 1;
+  if (query.get("q")) G.configure({ quality: query.get("q") });
+  if (query.has("hard-corners")) G.configure({ softCorners: false });
+
+  /* =====================================================================================
+     Merging drops for the DOM (SVG lens): every frame of the 300 ms animation gets its own lens
+     map, computed up front from the merged shape. Playing only switches the filter.
+     ===================================================================================== */
+  const DURATION = 300;   // Orynex rule: no animation longer than 300 ms
+  const FRAMES = 19;      // 18 steps ≈ 60 fps
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  /** Travel with a spring: overshoots by 5 % and swings back. */
+  function spring(t, until = 0.7, over = 0.05) {
+    if (t < until) return ease(t / until) * (1 + over);
+    const tau = (t - until) / (1 - until);
+    return 1 + over * Math.cos(tau * Math.PI * 1.5) * Math.exp(-3 * tau);
+  }
+  /** The "plop": stretched along the travel, then squashed, then still. */
+  function wobble(t, from) {
+    if (t <= from) return 0;
+    const tau = (t - from) / (1 - from);
+    return 0.11 * Math.sin(tau * Math.PI * 2) * Math.exp(-2.4 * tau);
+  }
+  /** Smooth minimum: two shapes melt together with a neck of width k. */
+  function smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
+  const ellipse = (x, y, it) => (Math.hypot((x - it.x) / it.ax, (y - it.y) / it.ay) - 1) * Math.min(it.ax, it.ay);
+
+  const KINDS = {
+    swap: {
+      seqs: ["swap"],
+      geometry(s) { const S = Math.round(64 * s), r = S / 2, G2 = Math.round(22 * s), pad = Math.round(16 * s); return { S, r, G: G2, pad, w: 2 * S + G2 + 2 * pad, h: S + 2 * pad }; },
+      shape(g, seq, t) {
+        const xa = g.pad + g.r, xb = g.pad + g.S + g.G + g.r, y0 = g.h / 2;
+        const p = spring(t);
+        const lift = 0.1 * g.r * Math.sin(Math.PI * clamp01(p));
+        const P = { x: xa + (xb - xa) * p, y: y0 - lift }, B = { x: xb - (xb - xa) * p, y: y0 + lift };
+        const merged = clamp01(1 - Math.hypot(P.x - B.x, P.y - B.y) / (2 * g.r));
+        const wob = wobble(t, 0.46);
+        for (const it of [P, B]) { const rr = g.r * (1 + 0.2 * merged); it.ax = rr * (1 + wob); it.ay = rr * (1 - wob * 0.8); }
+        const k = 0.45 * g.r;
+        return { items: [P, B], sdf: (x, y) => smin(ellipse(x, y, P), ellipse(x, y, B), k) };
+      },
+    },
+    drop: {
+      seqs: ["open", "close"],
+      geometry(s) { const S = Math.round(64 * s), r = S / 2, G2 = Math.round(14 * s), pad = Math.round(16 * s); return { S, r, G: G2, pad, w: 3 * S + 2 * G2 + 2 * pad, h: S + 2 * pad }; },
+      shape(g, seq, t) {
+        const cx = g.w / 2, cy = g.h / 2, capW = 2.05 * g.S, capH = 0.92 * g.S;
+        let e, sp, cap = 1;
+        if (seq === "open") { e = ease(clamp01(t / 0.62)); sp = 0.62 + 0.38 * spring(t, 0.72, 0.06); }
+        else {
+          e = 1 - ease(clamp01(t / 0.62)); sp = 1 - 0.38 * ease(clamp01(t / 0.62));
+          const tt = clamp01((t - 0.55) / 0.45);
+          cap = 1 + 0.07 * Math.sin(tt * Math.PI) * Math.exp(-1.5 * tt);
+        }
+        const wob = seq === "open" ? wobble(t, 0.5) : 0;
+        const step = (g.S + g.G) * sp;
+        const items = [-1, 0, 1].map((j) => ({ x: cx + j * (capW * 0.3 + (step - capW * 0.3) * e), y: cy, ax: g.r * (1 + wob), ay: g.r * (1 - wob * 0.8) }));
+        const k = 0.3 * g.r;
+        const circles = (x, y) => smin(smin(ellipse(x, y, items[0]), ellipse(x, y, items[1]), k), ellipse(x, y, items[2]), k);
+        const hw = (capW / 2) * cap, hh = (capH / 2) * (2 - cap);
+        const capsule = (x, y) => A.rrSdf(x, y, cx, cy, hw, hh, hh);
+        // Blend the pill into the drops: the neck tears by itself on the way.
+        const sdf = e <= 0 ? capsule : e >= 1 ? circles : (x, y) => (1 - e) * capsule(x, y) + e * circles(x, y);
+        return { items, sdf };
+      },
+    },
+  };
+
+  class Morph {
+    constructor(el, kind) {
+      this.el = el; this.kind = KINDS[kind]; this.name = kind;
+      this.glass = el.querySelector(".morph-glass");
+      this.btns = [...el.querySelectorAll(".morph-btn")];
+      this.goo = [...el.querySelectorAll(".morph-goo span")];
+      this.order = this.btns.map((_, i) => i);
+      this.state = kind === "drop" ? "close" : "swap";
+      this.frames = null; this.busy = false; this.gen = 0; this.building = false;
+      this.setGeometry();
+      this.btns.forEach((b) => b.addEventListener("click", () => this.click()));
+    }
+    setGeometry() {
+      this.g = this.kind.geometry(scaleNow());
+      this.el.style.width = `${this.g.w}px`; this.el.style.height = `${this.g.h}px`;
+      for (const b of this.btns) b.style.width = b.style.height = `${this.g.S}px`;
+      this.rest();
+    }
+    /** Rest frame: the swap rests on its start (the slots), the drop on the end of its sequence. */
+    rest() { this.place(this.state, this.name === "swap" ? 0 : 1); }
+    place(seq, t) {
+      const sh = this.kind.shape(this.g, seq, t), S = this.g.S, r = this.g.r;
+      sh.items.forEach((it, i) => {
+        const btn = this.btns[this.name === "swap" ? this.order[i] : i];
+        btn.style.transform = `translate(${(it.x - S / 2).toFixed(2)}px, ${(it.y - S / 2).toFixed(2)}px) scale(${(it.ax / r).toFixed(3)}, ${(it.ay / r).toFixed(3)})`;
+        const blob = this.goo[i];
+        if (blob) {
+          blob.style.width = `${(2 * it.ax).toFixed(1)}px`; blob.style.height = `${(2 * it.ay).toFixed(1)}px`;
+          blob.style.transform = `translate(${(it.x - it.ax).toFixed(2)}px, ${(it.y - it.ay).toFixed(2)}px)`;
+        }
+      });
+      if (this.frames && A.lensOn) {
+        const f = this.frames[seq][Math.round(t * (FRAMES - 1))];
+        this.glass.style.backdropFilter = `url(#${f.id})${A.satTail()}`;
+        A.setOverlay(this.glass, f);
+      }
+    }
+    async build() {
+      if (!A.lensOn) return;
+      const gen = ++this.gen;
+      this.building = true; G.busy = true;
+      try { await this.buildFrames(gen); } finally { if (gen === this.gen) this.building = false; G.busy = morphs.some((m) => m.building); }
+    }
+    async buildFrames(gen) {
+      const g = this.kind.geometry(scaleNow());
+      const R = Math.min(g.r, 64), m = A.magnification(g.S, g.S);
+      const frames = {};
+      for (const seq of this.kind.seqs) {
+        frames[seq] = [];
+        for (let k = 0; k < FRAMES; k++) {
+          if (gen !== this.gen) return;
+          const sh = this.kind.shape(g, seq, k / (FRAMES - 1));
+          const mag = (px, py) => {   // magnify towards the nearest drop's centre
+            let best = sh.items[0], bd = Infinity;
+            for (const it of sh.items) { const d = Math.hypot(px - it.x, py - it.y); if (d < bd) { bd = d; best = it; } }
+            const f = 1 - 1 / m;
+            return [(best.x - px) * f, (best.y - py) * f];
+          };
+          const maps = A.buildMaps(g.w, g.h, A.lensSampler(sh.sdf, R, g.S, mag), false);
+          const id = `ogm-${this.name}-${gen}-${seq}-${k}`;
+          A.addFilter(id, g.w, g.h, A.filterBody(maps, { mask: true }));
+          frames[seq].push({ id, light: maps.light, shade: maps.shade });
+          await new Promise((res) => setTimeout(res, 0));
+        }
+      }
+      await warm(frames, g);
+      if (gen !== this.gen) return;
+      const old = this.frames;
+      this.frames = frames;
+      this.el.classList.add("ready");
+      this.setGeometry();
+      if (old) for (const list of Object.values(old)) list.forEach((f) => A.removeFilter(f.id));
+    }
+    click() {
+      if (this.busy) return;
+      this.play(this.name === "drop" ? (this.state === "close" ? "open" : "close") : "swap");
+    }
+    play(seq) {
+      this.busy = true;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const start = performance.now();
+      const step = (now) => {
+        const t = reduce ? 1 : Math.min(1, (now - start) / DURATION);
+        this.place(seq, t);
+        if (t < 1) return requestAnimationFrame(step);
+        if (seq === "swap") this.order.reverse(); else this.state = seq;
+        this.rest();
+        this.busy = false;
+      };
+      requestAnimationFrame(step);
+    }
+  }
+  /** Use every filter once, invisibly, so Chromium has decoded its images before the animation
+   *  needs them (otherwise the first play flashes an empty frame). */
+  async function warm(frames, g) {
+    const el = $("warm");
+    el.style.width = `${g.w}px`; el.style.height = `${g.h}px`;
+    for (const list of Object.values(frames)) for (const f of list) {
+      el.style.backdropFilter = `url(#${f.id})`;
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    }
+    el.style.backdropFilter = "none";
+  }
+
+  /* ---------- Put the lens on everything marked data-orynex-glass ---------- */
+  G.attachAll();
+  const morphs = [new Morph($("swap"), "swap"), new Morph($("drop"), "drop")];
+  const buildMorphs = () => morphs.forEach((m) => m.build());
+  requestAnimationFrame(() => setTimeout(buildMorphs, 30));
+  addEventListener("orynexglass:quality", () => { buildMorphs(); showMode(); });
+
+  /* =====================================================================================
+     Glass on the graphics card (OrynexGlass.webgl): the scene is drawn once into a canvas,
+     the shader bends it; the drops are one distance field and merge live, every frame.
+     ===================================================================================== */
+  const gpu = (() => {
+    const sec = $("gpu"), cv = $("gpu-canvas"), label = $("gpu-label");
+    const scene = document.createElement("canvas");
+    const OVER = 1.14;   // room to drift
+    let glass;
+    try {
+      glass = G.webgl(cv, { source: null, overscan: OVER, onFrame });
+    } catch (err) { console.error(err); }
+    if (!glass) { sec.classList.add("nogl"); return null; }
+    $("gpu-info").textContent = `GPU: ${glass.renderer.replace(/^ANGLE \(|\)$/g, "").slice(0, 90)}`;
+
+    const WORDS = [["GRAPHICS", "line"], ["SHADER", "fill"], ["LENS", "teal"], ["GLASS", "line"], ["LIGHT", "fill"], ["ORYNEX", "teal"]];
+    function drawScene() {
+      const r = sec.getBoundingClientRect();
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      const w = Math.round(r.width * OVER), h = Math.round(r.height * OVER);
+      scene.width = Math.round(w * dpr); scene.height = Math.round(h * dpr);
+      const sx = scene.getContext("2d");
+      sx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sx.fillStyle = "#0b0b0c"; sx.fillRect(0, 0, w, h);
+      const span = Math.max(w, h);
+      for (const [bx, by, br, c] of [[0.15, 0.25, 0.42, "#ff6a2a"], [0.8, 0.35, 0.36, "#18c2b0"], [0.45, 0.85, 0.3, "#ffc21a"], [0.65, 0.05, 0.25, "#3d7bff"]]) {
+        const g = sx.createRadialGradient(w * bx, h * by, 0, w * bx, h * by, br * span);
+        g.addColorStop(0, c); g.addColorStop(0.55, c + "aa"); g.addColorStop(1, "#0b0b0c00");
+        sx.fillStyle = g; sx.fillRect(0, 0, w, h);
+      }
+      sx.strokeStyle = "rgba(255,255,255,0.07)"; sx.lineWidth = 1; sx.beginPath();
+      for (let x = 0.5; x < w; x += 32) { sx.moveTo(x, 0); sx.lineTo(x, h); }
+      for (let y = 0.5; y < h; y += 32) { sx.moveTo(0, y); sx.lineTo(w, y); }
+      sx.stroke();
+      const size = Math.max(56, Math.min(170, r.width * 0.11));
+      sx.font = `900 ${size}px "Segoe UI", system-ui, sans-serif`;
+      for (let row = 0; row < 4; row++) {
+        const y = h * 0.3 + row * size * 0.95;
+        let x = -((row * 137) % 400);
+        for (let k = 0; x < w; k++) {
+          const [word, style] = WORDS[(row * 2 + k) % WORDS.length];
+          if (style === "line") { sx.strokeStyle = "rgba(255,255,255,0.32)"; sx.lineWidth = 2; sx.strokeText(word, x, y); }
+          else { sx.fillStyle = style === "fill" ? "#ff5a1f" : "#16b3a3"; sx.fillText(word, x, y); }
+          x += sx.measureText(word + "  ").width;
+        }
+      }
+      sx.font = `600 13px Consolas, "Cascadia Mono", monospace`;
+      sx.fillStyle = "rgba(245,242,236,0.85)";
+      // Inside the part that stays visible however far the scene drifts.
+      const safeX = w - r.width + 24, safeY = r.height - 150;
+      for (let i = 0; i < 6; i++) sx.fillText("Drawn into a canvas, bent by a shader on the graphics card. 0123456789 {}[]", safeX, safeY + i * 17);
+      glass.setSource(scene);
+    }
+
+    const base = [
+      { name: "lens", x: 0.2, y: 0.62, w: 160, h: 160, r: 80, k: 0 },
+      { name: "pill", x: 0.5, y: 0.78, w: 320, h: 92, r: 46, k: 0 },
+      { name: "card", x: 0.78, y: 0.3, w: 240, h: 148, r: 24, k: 0 },
+      { name: "d1", x: 0.62, y: 0.6, w: 68, h: 68, r: 34, k: 30 },
+      { name: "d2", x: 0.72, y: 0.6, w: 68, h: 68, r: 34, k: 30 },
+      { name: "d3", x: 0.82, y: 0.6, w: 68, h: 68, r: 34, k: 30 },
+    ];
+    let items = null, W = 0, H = 0;
+    function layout() {
+      const r = sec.getBoundingClientRect();
+      const nw = Math.round(r.width), nh = Math.round(r.height);
+      if (!items) items = base.map((b) => ({ ...b, x: b.x * nw, y: b.y * nh, sx: 1, sy: 1 }));
+      else if (W && H) for (const s of items) { s.x = (s.x / W) * nw; s.y = (s.y / H) * nh; }
+      W = nw; H = nh;
+    }
+    function syncShapes() {
+      const k = scaleNow();
+      glass.shapes = items.map((s) => ({ x: s.x, y: s.y, width: s.w * k * s.sx, height: s.h * k * s.sy, radius: s.r * k * Math.min(s.sx, s.sy), merge: s.k * k }));
+      const card = items.find((s) => s.name === "card");
+      if (card) label.style.transform = `translate(${(card.x - (card.w * k) / 2 + 18).toFixed(1)}px, ${(card.y - (card.h * k) / 2 + 14).toFixed(1)}px)`;
+    }
+
+    let drag = null;
+    const anims = new Map();
+    const point = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const hit = (px, py) => { syncShapes(); const i = glass.hit(px, py); return i < 0 ? null : items[i]; };
+    cv.addEventListener("pointermove", (e) => {
+      const [px, py] = point(e);
+      if (!drag) { cv.classList.toggle("over", !!hit(px, py)); return; }
+      drag.moved = drag.moved || Math.hypot(px - drag.px, py - drag.py) > 4;
+      const s = drag.s, k = scaleNow();
+      s.x = Math.min(Math.max((s.w * k) / 2, px - drag.ox), W - (s.w * k) / 2);
+      s.y = Math.min(Math.max((s.h * k) / 2, py - drag.oy), H - (s.h * k) / 2);
+      glass.invalidate();
+    });
+    cv.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const [px, py] = point(e);
+      const s = hit(px, py);
+      if (!s) return;
+      items.splice(items.indexOf(s), 1); items.push(s);   // bring to front
+      drag = { s, ox: px - s.x, oy: py - s.y, px, py, moved: false };
+      cv.setPointerCapture(e.pointerId); cv.classList.add("drag");
+      e.preventDefault();
+    });
+    const end = () => {
+      if (!drag) return;
+      if (!drag.moved) anims.set(drag.s, { start: performance.now(), kind: "plop" });
+      drag = null; cv.classList.remove("drag"); glass.invalidate();
+    };
+    cv.addEventListener("pointerup", end);
+    cv.addEventListener("pointercancel", end);
+    $("gpu-swap").addEventListener("click", () => {
+      const drops = items.filter((s) => s.k > 0);
+      if (drops.length < 2 || [...anims.values()].some((a) => a.kind === "swap")) return;
+      const [a, b] = drops;
+      const now = performance.now();
+      anims.set(a, { start: now, kind: "swap", from: [a.x, a.y], to: [b.x, b.y], lift: -1 });
+      anims.set(b, { start: now, kind: "swap", from: [b.x, b.y], to: [a.x, a.y], lift: 1 });
+      glass.invalidate();
+    });
+    const PLOP = [[0, 1, 1], [0.28, 0.84, 0.88], [0.6, 1.09, 1.04], [0.82, 0.97, 0.99], [1, 1, 1]];
+    function plopAt(t) {
+      for (let i = 1; i < PLOP.length; i++) if (t <= PLOP[i][0]) {
+        const [t0, x0, y0] = PLOP[i - 1], [t1, x1, y1] = PLOP[i], f = ease((t - t0) / (t1 - t0));
+        return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f];
+      }
+      return [1, 1];
+    }
+    function stepAnims(now) {
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      for (const [s, a] of anims) {
+        const t = reduce ? 1 : Math.min(1, (now - a.start) / DURATION);
+        if (a.kind === "plop") [s.sx, s.sy] = plopAt(t);
+        else {
+          const p = spring(t);
+          s.x = a.from[0] + (a.to[0] - a.from[0]) * p;
+          s.y = a.from[1] + (a.to[1] - a.from[1]) * p + a.lift * 0.6 * (s.h / 2) * scaleNow() * Math.sin(Math.PI * clamp01(p));
+          const w = wobble(t, 0.5); s.sx = 1 + w; s.sy = 1 - 0.8 * w;
+        }
+        if (t >= 1) { s.sx = s.sy = 1; if (a.kind === "swap") { s.x = a.to[0]; s.y = a.to[1]; } anims.delete(s); }
+      }
+    }
+    // Every frame: drift the scene slowly (unless still), run animations, hand the shapes over.
+    function onFrame(now) {
+      if (!items) return false;
+      const still = root.classList.contains("still");
+      if (!still) {
+        const mx = (W * (OVER - 1)) / 2, my = (H * (OVER - 1)) / 2;
+        glass.setPan(mx * Math.sin(now * 0.00021), my * Math.cos(now * 0.00017));
+      }
+      stepAnims(now);
+      syncShapes();
+      return !still || anims.size > 0 || !!drag;
+    }
+    let sceneTimer = 0;
+    new ResizeObserver(() => { layout(); clearTimeout(sceneTimer); sceneTimer = setTimeout(drawScene, 120); glass.invalidate(); }).observe(sec);
+    layout();
+    drawScene();
+    return glass;
+  })();
+
+  /* =====================================================================================
+     Controls
+     ===================================================================================== */
+  // Plopping buttons
+  for (const b of document.querySelectorAll(".plop")) {
+    b.addEventListener("click", () => { b.classList.toggle("is-on"); b.classList.remove("go"); void b.offsetWidth; b.classList.add("go"); });
+    b.addEventListener("animationend", () => b.classList.remove("go"));
+  }
+  // Dragging
+  for (const el of document.querySelectorAll("[data-drag]")) {
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("input, button, a, label, select, textarea")) return;
+      const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+      el.setPointerCapture(e.pointerId); el.classList.add("dragging");
+      const move = (ev) => {
+        const x = Math.min(Math.max(0, ev.clientX - ox), innerWidth - r.width);
+        const y = Math.min(Math.max(0, ev.clientY - oy), innerHeight - r.height);
+        Object.assign(el.style, { left: `${x}px`, top: `${y}px`, right: "auto", bottom: "auto", transform: "none" });
+      };
+      const up = () => { el.classList.remove("dragging"); el.removeEventListener("pointermove", move); };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up, { once: true });
+      el.addEventListener("pointercancel", up, { once: true });
+      e.preventDefault();
+    });
+  }
+  // Keep dragged glass on screen when the window shrinks
+  addEventListener("resize", () => {
+    for (const el of document.querySelectorAll("[data-drag]")) {
+      if (!el.style.left) continue;
+      const r = el.getBoundingClientRect();
+      el.style.left = `${Math.min(Math.max(0, r.left), Math.max(0, innerWidth - r.width))}px`;
+      el.style.top = `${Math.min(Math.max(0, r.top), Math.max(0, innerHeight - r.height))}px`;
+    }
+  });
+
+  const factor = (v) => Number(v) / 50;   // 50 = as Orynex, 0 = off, 100 = twice
+  const kick = () => gpu && gpu.invalidate();
+  function showMode() {
+    const mode = $("mode"), on = A.lensOn;
+    mode.classList.toggle("fb", !on);
+    const names = { fast: "fast", balanced: "balanced", high: "high" };
+    mode.querySelector("span").textContent = on
+      ? `Lens active · ${names[G.level]}${G.settings.quality === "auto" ? " (auto)" : ""}`
+      : G.supported ? "Fallback: frosted glass (for comparison)" : "Fallback: frosted glass — this browser has no SVG filters in backdrop-filter";
+  }
+  let morphTimer = 0;
+  const rebuildMorphsSoon = () => { clearTimeout(morphTimer); morphTimer = setTimeout(() => morphs.forEach((m) => (A.lensOn ? m.build() : m.setGeometry())), 220); };
+  const handlers = {
+    bend: (v) => { G.configure({ bend: factor(v) }); $("o-bend").textContent = v; },
+    gloss: (v) => { G.configure({ gloss: factor(v) }); $("o-gloss").textContent = v; },
+    fringe: (v) => { $("o-fringe").textContent = v; clearTimeout(handlers.ft); handlers.ft = setTimeout(() => G.configure({ fringe: factor(v) }), 200); },
+    size: (v) => { $("o-size").textContent = `${v} %`; root.style.setProperty("--s", (Number(v) / 100).toFixed(2)); rebuildMorphsSoon(); },
+    tint: (v) => { $("o-tint").textContent = `${v} %`; root.style.setProperty("--og-tint", (Number(v) / 100).toFixed(2)); },
+  };
+  for (const id of ["bend", "gloss", "fringe", "size", "tint"]) $(id).addEventListener("input", (e) => { handlers[id](e.target.value); kick(); });
+  $("quality").value = G.settings.quality;
+  $("quality").addEventListener("change", (e) => G.configure({ quality: e.target.value }));
+  $("move").addEventListener("change", (e) => { root.classList.toggle("still", !e.target.checked); kick(); });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { $("move").checked = false; root.classList.add("still"); }
+  $("soft").checked = G.settings.softCorners;
+  $("soft").addEventListener("change", (e) => { G.configure({ softCorners: e.target.checked }); kick(); });
+  const fb = $("fallback");
+  fb.checked = !A.lensOn; fb.disabled = !G.supported;
+  fb.addEventListener("change", () => {
+    G.configure({ enabled: !fb.checked });
+    showMode();
+    if (A.lensOn && morphs.some((m) => !m.frames)) buildMorphs();
+    morphs.forEach((m) => m.rest());
+  });
+  $("reset").addEventListener("click", () => {
+    const def = { bend: 50, gloss: 50, fringe: 50, size: 100, tint: 10 };
+    for (const [id, v] of Object.entries(def)) { $(id).value = v; handlers[id](String(v)); }
+    kick();
+  });
+  $("toggle").addEventListener("click", () => {
+    const closed = $("panel").classList.toggle("closed");
+    $("toggle").textContent = closed ? "Show" : "Hide";
+    $("toggle").setAttribute("aria-expanded", String(!closed));
+  });
+  if (matchMedia("(max-width: 760px)").matches) $("toggle").click();
+  setInterval(() => { $("o-fps").textContent = `${G.fps} fps`; }, 1000);
+  showMode();
+  window.demo = { G, morphs, gpu };
+})();
+</script>
+</body>
+</html>

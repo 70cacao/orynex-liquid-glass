@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-og-theme="light"><!-- light page: brighter rim, white tint -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orynex Liquid Glass — basic example</title>
+<style>
+  body { margin: 0; font: 18px/1.6 system-ui, sans-serif; background: #f6f3ec; color: #1b1b1b; }
+  main { max-width: 720px; margin: 0 auto; padding: 120px 24px 160px; }
+  h1 { font-size: 56px; line-height: 1; margin: 0 0 24px; }
+  .band { height: 220px; margin: 32px 0; border-radius: 12px; background: linear-gradient(120deg, #ff5a1f, #ffc21a 45%, #16b3a3); }
+
+  /* 1. Any element: give it a size, a border-radius and place it over content. */
+  .topbar {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; align-items: center;
+    height: 54px; padding: 0 22px; border-radius: 999px;
+    color: #111; text-shadow: 0 0 6px rgba(255, 255, 255, .9);
+    --og-tint: .25;           /* a bit of white in the glass keeps the links readable */
+  }
+  .topbar a { color: inherit; text-decoration: none; padding: 6px 12px; }
+  .fab { position: fixed; right: 24px; bottom: 24px; width: 64px; height: 64px; border-radius: 50%; border: 0; color: #111; font-size: 26px; cursor: pointer; }
+</style>
+</head>
+<body>
+  <!-- 2. Mark it with data-orynex-glass -->
+  <nav class="topbar" data-orynex-glass>
+    <strong>Brand</strong><a href="#">Home</a><a href="#">About</a><a href="#">Contact</a>
+  </nav>
+  <button class="fab" data-orynex-glass aria-label="Add">+</button>
+
+  <main>
+    <h1>Scroll me under the glass</h1>
+    <p>The bar at the top and the round button bend whatever passes under them: text, images, video. In the middle the glass stays clear and sharp; at the rim the light bends.</p>
+    <div class="band"></div>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer posuere erat a ante venenatis dapibus posuere velit aliquet. Cras mattis consectetur purus sit amet fermentum. Donec ullamcorper nulla non metus auctor fringilla.</p>
+    <p>Maecenas faucibus mollis interdum. Nullam quis risus eget urna mollis ornare vel eu leo. Vestibulum id ligula porta felis euismod semper. Aenean lacinia bibendum nulla sed consectetur.</p>
+    <div class="band" style="background: repeating-linear-gradient(45deg, #111 0 12px, #f6f3ec 12px 24px)"></div>
+    <p>Curabitur blandit tempus porttitor. Etiam porta sem malesuada magna mollis euismod. Sed posuere consectetur est at lobortis. Donec sed odio dui. Morbi leo risus, porta ac consectetur ac, vestibulum at eros.</p>
+    <p>Nulla vitae elit libero, a pharetra augue. Praesent commodo cursus magna, vel scelerisque nisl consectetur et. Fusce dapibus, tellus ac cursus commodo, tortor mauris condimentum nibh.</p>
+  </main>
+
+  <!-- 3. Load the script and attach. That's it. -->
+  <script src="../orynex-glass.js"></script>
+  <script>
+    OrynexGlass.attachAll();          // every [data-orynex-glass], now and later
+    // OrynexGlass.configure({ bend: 1, gloss: 1, fringe: 1, quality: "auto" });
+  </script>
+</body>
+</html>

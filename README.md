@@ -1,0 +1,136 @@
+# Orynex Liquid Glass
+
+**Real refracting glass for the web.** Not a blurred box: a thick, rounded lens. The page behind it
+stays sharp in the middle and bends harder and harder towards the rim, with a faint colour fringe
+at the edge, a crescent of light on top and a soft shadow below. It's the same glass
+[Orynex](https://github.com/70cacao/Orynex) draws on the Windows desktop, now free for your
+website.
+
+**Made by Micha Noel Donges · Orynex AI**
+
+![The lens, the pill, the card and the dock over moving type](docs/demo-colour.jpg)
+
+| Over page content (SVG lens) | On the graphics card (WebGL) |
+|---|---|
+| ![Glass over text and a grid](docs/demo-text.jpg) | ![WebGL glass with merging drops](docs/demo-gpu.jpg) |
+
+- **One file**, `orynex-glass.js`: no dependencies, no build step, nothing loaded from the network.
+- **Two modes**: bend real page content (text, images, video) in Chromium browsers, or run the
+  lens as a WebGL shader on the GPU in **every** browser, Mac and iPhone included.
+- **Liquid**: drops of glass flow into each other and plop apart, live on the GPU.
+- **Fast**: automatic quality, measured at 60–80 fps with a moving background (RTX 2050, Chrome).
+- **Clean fallback**: Firefox and Safari get frosted glass automatically in the DOM mode.
+
+## Try it
+
+Download the repo and open **`index.html`** in Chrome or Edge (a double-click is enough). Drag the
+glass around, scroll text under it, click the icons in the dock, open the *GPU* section
+and pull the drops into each other.
+
+## Use it in 30 seconds
+
+```html
+<nav class="topbar" data-orynex-glass>…</nav>
+
+<script src="orynex-glass.js"></script>
+<script>OrynexGlass.attachAll();</script>
+```
+
+```css
+.topbar { position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+          height: 54px; padding: 0 22px; border-radius: 999px; }
+```
+
+That's it: every element with `data-orynex-glass` becomes a lens shaped by its own size and
+`border-radius`. More in [`examples/`](examples/): a plain page with a glass navbar
+([`basic.html`](examples/basic.html)) and a WebGL hero with draggable, merging glass
+([`webgl-hero.html`](examples/webgl-hero.html)).
+
+### Let your AI do it
+
+Tell Claude (or any coding agent):
+
+> Read https://github.com/70cacao/orynex-liquid-glass/blob/main/FOR-CLAUDE.md and add Orynex
+> Liquid Glass to my site's navbar.
+
+[`FOR-CLAUDE.md`](FOR-CLAUDE.md) explains the modes, the rules that make or break the effect,
+framework snippets (React/Next, Vue, Svelte, plain HTML) and how to check the result. For Claude
+Code there is also a ready skill in [`skill/orynex-liquid-glass/`](skill/orynex-liquid-glass/):
+copy that folder into your project's `.claude/skills/`.
+
+## API
+
+```js
+OrynexGlass.attach(el)            // lens on one element → { update(), detach() }
+OrynexGlass.attachAll(selector)   // every match, now and later (default "[data-orynex-glass]")
+OrynexGlass.detach(el)
+OrynexGlass.configure({ bend, gloss, fringe, quality, softCorners, followPointer, enabled })
+OrynexGlass.webgl(canvas, { source, shapes, overscan, tint, onFrame, animate })
+OrynexGlass.supported             // can this browser bend page content?
+OrynexGlass.level / .fps          // quality in use, measured frame rate
+```
+
+CSS variables: `--og-tint` (0–1), `--og-tint-rgb`, and `data-og-theme="light"` for light pages.
+
+## How it works
+
+The lens is a rounded profile across the pane's short side, like a glass rod: no refraction in the
+middle, growing smoothly towards the rim, reaching right across on small pills (so what lies on the
+other side shows up there, mirrored), a slight magnification about the centre, red/green/blue bent
+by slightly different amounts at the very edge, and light that is brighter where the background is
+bright.
+
+- **DOM mode** computes that lens once per element size into small displacement maps and runs it
+  as an SVG filter (`feDisplacementMap`) inside `backdrop-filter`. The browser then bends the real
+  page behind the element. Light and shade are static CSS layers, so only the displacement runs
+  per frame. Large panes get "soft corners": deep inside, the bending direction comes from a field
+  rounded by the lens depth, so the picture doesn't crease along the corner diagonals.
+- **WebGL mode** is the same maths as a fragment shader (a port of Orynex' desktop HLSL shader).
+  All shapes form one distance field; shapes with `merge > 0` combine through a smooth minimum, so
+  drops grow a neck, melt together and tear apart again, every frame.
+
+### Performance
+
+Measured with the demo page and a moving background (frames per second):
+
+| Quality | Headless Edge (software) | Chrome, RTX 2050 |
+|---|---|---|
+| `high` (the exact desktop look) | 6 | — |
+| `balanced` (with colour fringe) | 51 | 61 |
+| `fast` (no fringe) | 128 | 79 |
+
+Rules of thumb: up to ~6 lens elements, large panels as plain frosted glass, animate with
+`transform` instead of size.
+
+## Browser support
+
+| | DOM mode (`attach`) | WebGL mode (`webgl`) |
+|---|---|---|
+| Chrome, Edge, Opera, Brave, Arc | Real lens | Yes |
+| Firefox | Frosted fallback | Yes |
+| Safari (macOS, iOS) | Frosted fallback | Yes |
+
+SVG filters inside `backdrop-filter` are a Chromium feature; the library detects it and falls back
+on its own.
+
+## License
+
+**Free for private and commercial use, as part of your product.** You may build it into commercial
+websites, apps, games and client work. You may **not** sell it as (or as the main part of) a
+product of its own, such as a UI kit, template, plugin, effect pack or glass generator, and you may
+not pass it off as your own. Keep the copyright header in `orynex-glass.js`. A link back is
+appreciated but not required.
+
+This is a source-available license written for this project, not an OSI open-source license.
+Read the full terms in [`LICENSE`](LICENSE). Need something else? Open an issue.
+
+## Credits
+
+Created by **Micha Noel Donges · Orynex AI**. The lens model comes from Orynex, the Windows 11 AI
+desktop assistant, where it runs as a native shader behind the bar, the island and the widgets.
+
+If you use it, a little *"Glass by Orynex"* link makes our day:
+
+```html
+<a href="https://github.com/70cacao/orynex-liquid-glass">Glass by Orynex</a>
+```
