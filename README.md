@@ -9,7 +9,7 @@ website.
 **Made by Micha Noel Donges · Orynex AI**
 
 **[Get Orynex](https://github.com/70cacao/Orynex)** (the free Windows AI desktop assistant this glass comes from) ·
-**[Orynex on YouTube](https://www.youtube.com/@OrynexAI-Assistant)** · [Demo page](index.html)
+**[Orynex on YouTube](https://www.youtube.com/@OrynexAI-Assistant)** · **[Live demo](https://70cacao.github.io/orynex-liquid-glass/)**
 
 ![The lens, the pill, the card and the dock over moving type](docs/demo-colour.jpg)
 
@@ -26,8 +26,8 @@ website.
 
 ## Try it
 
-Download the repo and open **`index.html`** in Chrome or Edge (a double-click is enough). Drag the
-glass around, scroll text under it, click the icons in the dock, open the *GPU* section
+**Live: https://70cacao.github.io/orynex-liquid-glass/** (best in Chrome or Edge). Or download the
+repo and open `index.html` (a double-click is enough). Drag the glass around, scroll text under it, click the icons in the dock, open the *GPU* section
 and pull the drops into each other.
 
 ## Use it in 30 seconds
