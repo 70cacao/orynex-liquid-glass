@@ -152,8 +152,21 @@ footer a { color: var(--ink); }
 #panel .hint { font-size: 12px; opacity: 0.8; margin: 10px 0 0; line-height: 1.4; }
 #panel button.reset { margin-top: 8px; font: inherit; font-size: 12px; color: var(--ink); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
 #panel button.reset:hover { background: rgba(255, 255, 255, 0.18); }
-#panel .toggle { display: none; }
 #panel .body { display: block; }
+/* Never taller than the screen (a phone on its side): the controls scroll inside. */
+#panel { display: flex; flex-direction: column; max-height: calc(100vh - 108px); max-height: calc(100dvh - 108px); }
+#panel .body { min-height: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#panel.closed { display: none; }
+/* Show / hide the settings: its own fixed button, on every device, always in view and above everything. */
+#toggle {
+  position: fixed; z-index: 1000; top: calc(18px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right));
+  font: inherit; font-size: 13px; color: var(--ink); padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  background: rgb(12 12 14 / 0.55); border: 1px solid rgba(255, 255, 255, 0.22);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.6); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+#toggle:hover { background: rgb(40 40 44 / 0.65); }
 
 /* ---------------- Dock: swap, drop, plop ---------------- */
 #dock { position: fixed; z-index: 11; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: calc(14px * var(--s)); }
@@ -186,9 +199,7 @@ footer a { color: var(--ink); }
 #panel .mode { cursor: default; }
 @media (max-width: 760px) {
   :root { --s: 0.8; }
-  #panel.closed .by { display: none; }
-  #panel.closed h2 { font-size: 15px; }
-  #panel.closed .mode { margin: 4px 0 0; }
+  #toggle { top: calc(18px + 54px * var(--s) + 10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
   #photo-card { left: 16px; top: auto; bottom: 34vh; }
   #photo-drop { left: auto; right: 20px; top: 40vh; width: 120px; height: 120px; }
   #swap { order: 0; } .plop { order: 1; } #drop { order: 2; }
@@ -198,11 +209,9 @@ footer a { color: var(--ink); }
   #pill { left: 16px; width: min(calc(330px * var(--s)), calc(100vw - 32px)); }
   #card { left: auto; right: 16px; }
   #dock { flex-wrap: wrap; justify-content: center; width: calc(100vw - 24px); row-gap: 8px; bottom: calc(12px + env(safe-area-inset-bottom)); }
-  /* Only the controls scroll: the header with the Hide button always stays in view. */
+  /* Only the controls scroll, so the panel never grows past the screen. */
   #panel { left: 12px; right: 12px; width: auto; top: auto; bottom: calc(176px + env(safe-area-inset-bottom)); padding: 12px 14px; }
   #panel .body { max-height: max(120px, calc(46vh - 96px)); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-  #panel .toggle { display: inline-block; float: right; font: inherit; font-size: 12px; color: var(--ink); background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
-  #panel.closed .body { display: none; }
   .gpu-head { left: 16px; right: 16px; top: 90px; }
 }
 </style>
@@ -291,8 +300,8 @@ footer a { color: var(--ink); }
   <span class="k-sub">Clear in the middle, bent at the rim</span>
 </div>
 
+<button type="button" id="toggle" aria-controls="panel" aria-expanded="true">Hide settings</button>
 <aside id="panel" data-drag aria-label="Settings">
-  <button class="toggle" type="button" id="toggle" aria-expanded="true">Hide</button>
   <h2 data-drag-handle>Orynex Liquid Glass</h2>
   <p class="mode" id="mode"><i></i><span>…</span></p>
   <p class="by">by Micha Noel Donges · <a href="https://github.com/70cacao/orynex-liquid-glass">Orynex AI</a> · <a href="https://github.com/70cacao/Orynex">Get Orynex</a> · <a href="https://www.youtube.com/@OrynexAI-Assistant">YouTube</a></p>
@@ -864,11 +873,14 @@ footer a { color: var(--ink); }
     kick();
   });
   $("toggle").addEventListener("click", () => {
-    const closed = $("panel").classList.toggle("closed");
-    $("toggle").textContent = closed ? "Show" : "Hide";
+    const panel = $("panel");
+    const closed = panel.classList.toggle("closed");
+    // Back to its home spot when it comes back, wherever it was dragged.
+    if (!closed) for (const p of ["left", "top", "right", "bottom", "transform"]) panel.style.removeProperty(p);
+    $("toggle").textContent = closed ? "Settings" : "Hide settings";
     $("toggle").setAttribute("aria-expanded", String(!closed));
   });
-  if (matchMedia("(max-width: 760px)").matches) $("toggle").click();
+  if (matchMedia("(max-width: 760px), (max-height: 520px)").matches) $("toggle").click();   // phones (also on their side) start with the settings hidden
   const glbd = $("glbd");
   glbd.checked = G.settings.webglBackdrop === "always" || !A.lensOn;
   glbd.disabled = !A.lensOn;
