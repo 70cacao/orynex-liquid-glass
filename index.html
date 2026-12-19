@@ -551,7 +551,7 @@ footer a { color: var(--ink); }
   }
 
   /* ---------- Put the lens on everything marked data-orynex-glass ---------- */
-  // Debug switches for finding what stops the lens on a phone (used by bisect.html):
+  // Debug switches for finding what stops the lens on a phone (see FOR-CLAUDE.md):
   //   ?nogl  no WebGL sections · ?move=scroll|position · ?skip=<selector> (left out of the mirror copies)
   //   ?truncate  only the colour section stays (a short page)
   const NOGL = query.has("nogl");
@@ -559,7 +559,7 @@ footer a { color: var(--ink); }
   if (query.has("truncate")) document.querySelectorAll("main > *:not(#colour)").forEach((n) => n.remove());
   if (query.has("skip")) document.querySelectorAll(query.get("skip")).forEach((n) => n.setAttribute("data-og-skip", ""));
   if (NOGL) document.querySelectorAll("#photo [data-orynex-glass]").forEach((n) => n.removeAttribute("data-orynex-glass"));
-  if (query.has("clean")) ["panel", "dock"].forEach((id) => { $(id).style.display = "none"; });   // bisect: only the four glasses
+  if (query.has("clean")) ["panel", "dock"].forEach((id) => { $(id).style.display = "none"; });   // only the four glasses
   G.attachAll();
   const morphs = [new Morph($("swap"), "swap"), new Morph($("drop"), "drop")];
   const buildMorphs = () => morphs.forEach((m) => m.build());

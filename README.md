@@ -76,6 +76,7 @@ OrynexGlass.configure({ bend, gloss, fringe, quality, softCorners, followPointer
 OrynexGlass.webgl(canvas, { source, shapes, overscan, tint, onFrame, animate })
 OrynexGlass.supported             // can this browser bend page content?
 OrynexGlass.mode                  // "lens" (Chromium), "mirror" (Safari, iPhone, iPad) or "frosted"
+OrynexGlass.build                 // build id of the file (phones cache: check you run the new one)
 OrynexGlass.refresh()             // rebuild everything (after big page changes)
 OrynexGlass.level / .fps          // quality in use, measured frame rate
 OrynexGlass.modeOf(el)            // "lens" | "webgl" | "frosted" | "none"
@@ -106,7 +107,11 @@ bright.
   inert and hidden from screen readers), laid exactly over the real page and kept in step with
   scrolling, dragging, resizing and DOM changes; that copy goes through the same lens filter.
   Videos and canvases are copied as pictures, iframes stay empty. Every browser on iPhone and iPad
-  is WebKit, and iPadOS' "Macintosh" user agent is recognised by its touch points.
+  is WebKit, and iPadOS' "Macintosh" user agent is recognised by its touch points. A real iPhone is
+  pickier than desktop WebKit: the filter is written in `objectBoundingBox` units, the copy is
+  scrolled into place (never moved by a CSS transform) and nothing inside it gets a layer of its own.
+  Content that the page itself moves with a CSS `transform` is left out of the copy on iOS (see
+  [`FOR-CLAUDE.md`](FOR-CLAUDE.md), "Tested on a real iPhone").
 - **WebGL mode** is the same maths as a fragment shader (a port of Orynex' desktop HLSL shader).
   All shapes form one distance field; shapes with `merge > 0` combine through a smooth minimum, so
   drops grow a neck, melt together and tear apart again, every frame.
@@ -140,7 +145,8 @@ Mirror mode (Safari, iPhone, iPad) costs nothing while nothing moves. While the 
 moves, every lens element repaints its copy and runs the filter, so the number of lens elements
 matters more there. In WebKit emulation on a PC (software rendering, so only the ratios mean
 anything) the demo ran at 30–40 % of the frame rate of plain frosted glass; on a real iPhone it
-has not been measured yet. `auto` quality drops to `fast` on its own when the frame rate falls.
+has not been measured yet. `auto` quality drops to `fast` on its own when the frame rate falls. On
+iPhone and iPad the demo starts with a still background for that reason.
 
 ## Browser support
 
@@ -148,7 +154,7 @@ has not been measured yet. `auto` quality drops to `fast` on its own when the fr
 |---|---|---|---|
 | Chrome, Edge, Opera, Brave, Arc (desktop) | Real lens | Real lens | Yes |
 | Chrome, Samsung Internet, Edge, Opera, Brave (Android) | Real lens | Real lens | Yes |
-| Safari (macOS), every browser on iPhone and iPad | Real lens (mirror mode) | Lens via WebGL | Yes |
+| Safari (macOS), every browser on iPhone and iPad | Real lens (mirror mode)¹ | Lens via WebGL | Yes |
 | Firefox (desktop and Android) | Frosted fallback | Lens via WebGL | Yes |
 
 SVG filters inside `backdrop-filter` are a Chromium (Blink) feature. The library detects the engine
@@ -157,8 +163,13 @@ that `backdrop-filter: url()` parses. In WebKit it runs the same filter over a l
 instead (mirror mode, see *How it works*); everywhere else it falls back to frosted glass on its own.
 On phones it keeps panes larger than a third of the screen frosted and steps the quality down
 (`balanced` → `fast` → `lean`) when the frame rate drops. Android was tested with Chrome's phone
-emulation, mirror mode in WebKit with iPhone and iPad emulation (Playwright); see
-[`FOR-CLAUDE.md`](FOR-CLAUDE.md) for what the copy cannot show.
+emulation, mirror mode in WebKit with iPhone and iPad emulation (Playwright) and on a real iPhone 12
+(iOS 27.2.1, Chrome for iOS); see [`FOR-CLAUDE.md`](FOR-CLAUDE.md) for what the copy cannot show.
+
+¹ Works on a real iPhone over normal content (text, images, grids, canvases). Content the page moves
+with a CSS `transform` (transform animations, rotated or translated elements) does not show inside the
+glass on iOS; move such content with `left`/`top`/`margin` when `OrynexGlass.mode === "mirror"` (the
+demo does this for its moving background). The dock's merging drops still show artefacts on iOS.
 
 ## License
 

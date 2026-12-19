@@ -140,6 +140,37 @@ says `"mirror"`. What to know:
   `mirror: true` forces it in other browsers too, handy for checking it in Chrome.
 - An element with `data-orynex-backdrop` (WebGL backdrop over an image or video) gets no mirror.
 
+#### Tested on a real iPhone (iPhone 12, iOS 27.2.1, Chrome for iOS = WebKit)
+
+Playwright's WebKit (desktop, iPhone and iPad emulation) draws all of the cases below correctly, so
+**only a real iPhone shows these limits**. Found with test pages and the owner's screenshots:
+
+| On a real iPhone… | Result | What the library does |
+|---|---|---|
+| `backdrop-filter: url(#lens)` | draws nothing (CSS.supports still says yes) | mirror mode instead |
+| `filter: url(#f)` with `filterUnits="userSpaceOnUse"` and x/y/width/height | draws nothing | mirror filters use `objectBoundingBox` for the region and every primitive; the maps are normalised per axis |
+| Filtered element with large content moved by a CSS `transform` | draws nothing, or unbent | the copy is scrolled into place (`mirrorMove: "scroll"`, default) or placed with left/top (`"position"`) |
+| Large content that is absolutely positioned, static, scrolled, or a background image | bends fine (tested up to 4000 px) | — |
+| A descendant with `will-change` (or `backdrop-filter`) inside the filtered element | drawn, but unbent | copies force `will-change: auto` and no `backdrop-filter` inside |
+| Content the page moves with a `transform` (transform animations, translated rows, scaled circles) | left out of the copy (the glass shows a hole there) | **not solved in the library**: on iPhone move such content with `left`/`top`/`margin` (the demo switches its keyframes under `.og-mirror-on`) |
+| Small transforms inside (10 px, a rotated box, a small animated circle) | bend fine | — |
+| Fixed glass (`position: fixed`), z-index, sticky | bends | — |
+
+Rules that follow for sites on iPhone:
+
+- Do not move or animate the content *behind* the glass with CSS transforms; use `left`/`top`/`margin`
+  under `.og-mirror-on` (the root class in mirror mode). Glass elements themselves may use transforms.
+- No `will-change` is needed (or kept) inside the copy; your page keeps it.
+- Keep the background still on phones if you can: the copy only costs something while it moves.
+- Status on the owner's iPhone: the glasses bend over the grid, photo and text sections; the moving
+  colour section only partly ("halfway"), and the dock's merging drops show dark artefacts. Not done.
+
+Checking on a phone: GitHub Pages lets browsers cache files for 10 minutes, so load the script with a
+version query (`orynex-glass.js?b=…`) and compare `OrynexGlass.build`. The demo shows the mode, the
+quality, counts, the build and any JS error (⚠) in the settings panel's status line, and has debug
+switches: `?nogl` (no WebGL sections), `?move=scroll|position`, `?skip=<selector>` (left out of the
+copies), `?truncate` (only the first section), `?clean` (no panel or dock).
+
 ### Tuning
 
 CSS variables (on `:root` or on one element):
@@ -164,6 +195,7 @@ OrynexGlass.configure({
   mapScale: 2,        // lens map pixels per CSS px (3 on a DPR-3 phone costs 2x and looks the same)
   webglBackdrop: "auto", // elements with a backdrop: "auto" (WebGL where no SVG lens) | "always" | "never"
   mirror: "auto",     // Safari / iPhone / iPad mirror mode: "auto" | true (force) | false (off)
+  mirrorMove: "scroll", // how the mirror copy is moved: "scroll" | "position" (never a transform)
 });
 OrynexGlass.supported   // true if this browser can bend page content (Chromium, Safari, iPhone, iPad)
 OrynexGlass.mode        // "lens" (Chromium) | "mirror" (Safari, iPhone, iPad) | "frosted"

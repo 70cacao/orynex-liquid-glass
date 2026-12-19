@@ -145,6 +145,37 @@ says `"mirror"`. What to know:
   `mirror: true` forces it in other browsers too, handy for checking it in Chrome.
 - An element with `data-orynex-backdrop` (WebGL backdrop over an image or video) gets no mirror.
 
+#### Tested on a real iPhone (iPhone 12, iOS 27.2.1, Chrome for iOS = WebKit)
+
+Playwright's WebKit (desktop, iPhone and iPad emulation) draws all of the cases below correctly, so
+**only a real iPhone shows these limits**. Found with test pages and the owner's screenshots:
+
+| On a real iPhone… | Result | What the library does |
+|---|---|---|
+| `backdrop-filter: url(#lens)` | draws nothing (CSS.supports still says yes) | mirror mode instead |
+| `filter: url(#f)` with `filterUnits="userSpaceOnUse"` and x/y/width/height | draws nothing | mirror filters use `objectBoundingBox` for the region and every primitive; the maps are normalised per axis |
+| Filtered element with large content moved by a CSS `transform` | draws nothing, or unbent | the copy is scrolled into place (`mirrorMove: "scroll"`, default) or placed with left/top (`"position"`) |
+| Large content that is absolutely positioned, static, scrolled, or a background image | bends fine (tested up to 4000 px) | — |
+| A descendant with `will-change` (or `backdrop-filter`) inside the filtered element | drawn, but unbent | copies force `will-change: auto` and no `backdrop-filter` inside |
+| Content the page moves with a `transform` (transform animations, translated rows, scaled circles) | left out of the copy (the glass shows a hole there) | **not solved in the library**: on iPhone move such content with `left`/`top`/`margin` (the demo switches its keyframes under `.og-mirror-on`) |
+| Small transforms inside (10 px, a rotated box, a small animated circle) | bend fine | — |
+| Fixed glass (`position: fixed`), z-index, sticky | bends | — |
+
+Rules that follow for sites on iPhone:
+
+- Do not move or animate the content *behind* the glass with CSS transforms; use `left`/`top`/`margin`
+  under `.og-mirror-on` (the root class in mirror mode). Glass elements themselves may use transforms.
+- No `will-change` is needed (or kept) inside the copy; your page keeps it.
+- Keep the background still on phones if you can: the copy only costs something while it moves.
+- Status on the owner's iPhone: the glasses bend over the grid, photo and text sections; the moving
+  colour section only partly ("halfway"), and the dock's merging drops show dark artefacts. Not done.
+
+Checking on a phone: GitHub Pages lets browsers cache files for 10 minutes, so load the script with a
+version query (`orynex-glass.js?b=…`) and compare `OrynexGlass.build`. The demo shows the mode, the
+quality, counts, the build and any JS error (⚠) in the settings panel's status line, and has debug
+switches: `?nogl` (no WebGL sections), `?move=scroll|position`, `?skip=<selector>` (left out of the
+copies), `?truncate` (only the first section), `?clean` (no panel or dock).
+
 ### Tuning
 
 CSS variables (on `:root` or on one element):
@@ -166,19 +197,50 @@ OrynexGlass.configure({
   softCorners: true,  // no crease on the corner diagonals of large panes
   followPointer: true,// the gloss band leans a little towards the pointer
   enabled: true,      // false = frosted fallback everywhere
+  mapScale: 2,        // lens map pixels per CSS px (3 on a DPR-3 phone costs 2x and looks the same)
+  webglBackdrop: "auto", // elements with a backdrop: "auto" (WebGL where no SVG lens) | "always" | "never"
   mirror: "auto",     // Safari / iPhone / iPad mirror mode: "auto" | true (force) | false (off)
+  mirrorMove: "scroll", // how the mirror copy is moved: "scroll" | "position" (never a transform)
 });
 OrynexGlass.supported   // true if this browser can bend page content (Chromium, Safari, iPhone, iPad)
 OrynexGlass.mode        // "lens" (Chromium) | "mirror" (Safari, iPhone, iPad) | "frosted"
+OrynexGlass.mobile      // phone or tablet (touch screen without a mouse)
+OrynexGlass.modeOf(el)  // what el shows now: "lens" | "mirror" | "webgl" | "frosted" | "none"
 OrynexGlass.refresh()   // rebuild maps and mirror copies (after big page changes)
 OrynexGlass.level       // the quality in use right now
 OrynexGlass.fps         // frames per second, measured
 ```
 
 Quality levels: `balanced` = full look incl. colour fringe; `fast` = no fringe, about twice the
-frame rate; `high` = exactly the desktop look (2 samples + fine maps), slow, for screenshots.
-`auto` starts at `balanced` and drops to `fast` once if the page stays under 45 fps. It fires
-`window` event `orynexglass:quality`.
+frame rate; `lean` = `fast`, and at most the six smallest elements keep the lens (anything above 12 %
+of the screen turns frosted), for slow phones; `high` = exactly the desktop look (2 samples + fine maps),
+slow, for screenshots. `auto` starts at `balanced`, drops to `fast` if the page stays under 45 fps
+and to `lean` if it then stays under 28 fps; from `lean` it goes back to `fast` once if the page then
+runs at 50+ fps for 5 s (a slow start rather than a slow phone). It fires `window` event `orynexglass:quality`. On phones
+`auto` also keeps any pane larger than 35 % of the screen frosted from the start.
+
+### Glass over a picture in every browser (`backdrop`)
+
+If the glass sits over one `<img>`, `<video>` or `<canvas>` (a hero picture, a background video),
+name it. Chromium still uses the SVG lens; Firefox (desktop and Android), Safari, iPhone and iPad bend that
+picture with WebGL instead of showing frosted glass:
+
+```html
+<section class="hero">
+  <img id="hero-img" src="/hero.jpg" style="object-fit: cover">   <!-- same origin or CORS -->
+  <nav class="topbar" data-orynex-glass data-orynex-backdrop="#hero-img">…</nav>
+</section>
+```
+
+or `OrynexGlass.attach(nav, { backdrop: document.getElementById("hero-img") })`.
+
+- `object-fit` / `object-position` of the picture are respected; the glass follows scrolling and
+  dragging by itself. Where it is not over the picture it stays frosted glass.
+- A `<canvas>` you redraw: call `handle.update()` after drawing (or pass `dynamic: true` /
+  attribute `data-orynex-backdrop-dynamic` to upload it every frame). Videos update by themselves.
+- What WebGL can't see is not bent: text and other HTML on top of the picture stay as they are.
+- It puts a `<canvas class="og-gl">` as first child into the element and sets `isolation: isolate`.
+- At most 8 such elements per page (4 on phones): browsers allow only a few WebGL contexts.
 
 ### Framework snippets
 
@@ -254,7 +316,24 @@ onBeforeUnmount(() => handle?.detach());
 
 ---
 
-## 5. Check your work
+## 5. Phones and tablets
+
+The same code runs on Android: Chrome, Samsung Internet, Edge, Opera and Brave get the real lens,
+Firefox for Android gets frosted glass (or WebGL with `backdrop`). iPhone and iPad browsers are all
+Safari inside and get the mirror lens. What the library does for phones on its own: maps at 2x even on
+DPR-3 screens, the lens budget and the quality steps above, WebGL panes that survive a lost context.
+What you should do:
+
+1. Fewer and smaller lenses: ~4 on a phone. Big sheets and drawers as plain frosted glass.
+2. Draggable glass needs `touch-action: none` on the glass itself, never on a large area (the page
+   must stay scrollable). For a canvas with draggable shapes, call `preventDefault()` in a
+   `touchstart` listener (`{ passive: false }`) only when the finger lands on a shape — see
+   `examples/webgl-hero.html`.
+3. Fixed glass near the bottom: add `env(safe-area-inset-bottom)` and `viewport-fit=cover`.
+4. Test on a real phone over https or `localhost` (USB port forwarding); `navigator.userAgentData`
+   is missing on plain `http://192.168.…` pages, the library then reads the user agent string.
+
+## 6. Check your work
 
 1. Open the page in **Chrome or Edge**: content under the glass must bend at the rim and stay sharp
    in the middle. If the glass looks empty or flat, look for a backdrop root (rule 2).
@@ -263,11 +342,13 @@ onBeforeUnmount(() => handle?.detach());
    `data-og-skip`, `refresh()`). Open it in **Firefox**: frosted glass, no errors in the console.
 3. Scroll and watch `OrynexGlass.fps` in the console: aim for 50+ while scrolling. Too low → fewer
    or smaller lens elements, or `quality: "fast"`.
-4. `prefers-reduced-motion`: the gloss band stops following the pointer (built in).
+4. On a phone (Android Chrome): the glass must bend, dragging/scrolling must work by touch.
+   `OrynexGlass.modeOf(el)` tells you what each element shows.
+5. `prefers-reduced-motion`: the gloss band stops following the pointer (built in).
    `prefers-reduced-transparency`: the tint rises to keep text readable (built in).
-5. Make sure the copyright header at the top of `orynex-glass.js` is still there.
+6. Make sure the copyright header at the top of `orynex-glass.js` is still there.
 
-## 6. Credit (optional, appreciated)
+## 7. Credit (optional, appreciated)
 
 ```html
 <a href="https://github.com/70cacao/orynex-liquid-glass">Glass by Orynex</a>
