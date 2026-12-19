@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orynex Liquid Glass — iPhone filter test 2</title>
+<title>Orynex Liquid Glass — iPhone filter test 3</title>
 <style>
   body { margin: 0; padding: 8px; background: #111; color: #eee; font: 11px/1.25 system-ui, sans-serif; }
   h1 { font-size: 14px; margin: 0 0 2px; }
@@ -12,94 +12,46 @@
   .cell { background: #1c1c1e; border-radius: 8px; padding: 4px; min-height: 92px; }
   .cell b { display: block; font-size: 11px; margin: 0 0 3px; min-height: 26px; }
   .box { position: relative; width: 100px; height: 60px; }
-  .stripes { width: 100px; height: 60px; border-radius: 30px;
-    background: repeating-linear-gradient(90deg, #ff5a1f 0 6px, #f5f2ec 6px 12px, #16b3a3 12px 18px, #111 18px 24px); }
-  svg.defs { position: absolute; width: 1px; height: 1px; left: 0; top: 0; overflow: hidden; }
 </style>
 </head>
 <body>
-<h1>iPhone filter test 2</h1>
+<h1>iPhone filter test 3</h1>
 <p id="ua"></p>
-<script src="orynex-glass.js?b=2026-12-19.4"></script>
-
-<!-- Static filters in the markup (not made by script), in a 1x1 svg. -->
-<svg class="defs" aria-hidden="true">
-  <filter id="sMatrix"><feColorMatrix type="hueRotate" values="90"/></filter>
-  <filter id="sOffset"><feOffset dx="12" dy="0"/></filter>
-  <filter id="sBlur"><feGaussianBlur stdDeviation="3"/></filter>
-  <filter id="sTurbDefault"><feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="1" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="25" xChannelSelector="R" yChannelSelector="G"/></filter>
-  <filter id="sTurbUser" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="100" height="60" color-interpolation-filters="sRGB"><feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="1" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="25" xChannelSelector="R" yChannelSelector="G"/></filter>
-  <filter id="sFlood" x="-20%" y="-20%" width="140%" height="140%"><feFlood flood-color="rgb(255,128,128)" result="f"/><feDisplacementMap in="SourceGraphic" in2="f" scale="30" xChannelSelector="R" yChannelSelector="G"/></filter>
-  <filter id="sComposite"><feFlood flood-color="#3d7bff" flood-opacity="0.5" result="f"/><feComposite in="f" in2="SourceGraphic" operator="atop"/></filter>
-</svg>
-
 <div class="grid" id="grid"></div>
-
+<script src="orynex-glass.js?b=2026-12-19.4"></script>
 <script>
 (() => {
   document.getElementById("ua").textContent = navigator.userAgent + " · DPR " + devicePixelRatio + " · build " + ((window.OrynexGlass && OrynexGlass.build) || "old");
-  const grid = document.getElementById("grid"), SVGNS = "http://www.w3.org/2000/svg";
-  const STRIPES = "repeating-linear-gradient(90deg,#ff5a1f 0 6px,#f5f2ec 6px 12px,#16b3a3 12px 18px,#111 18px 24px)";
-  function cell(label, make) {
+  const grid = document.getElementById("grid");
+  const S = "repeating-linear-gradient(90deg,#ff5a1f 0 6px,#f5f2ec 6px 12px,#16b3a3 12px 18px,#111 18px 24px)";
+  const A = OrynexGlass.advanced, maps = A.buildMaps(100, 60, A.paneSampler(100, 60, 30), false, 0, true);
+  A.addFilter("lens", 100, 60, A.filterBody(maps, {}), true);
+  function cell(label, html, after) {
     const c = document.createElement("div"); c.className = "cell";
-    c.innerHTML = `<b>${label}</b><div class="box"></div>`;
+    c.innerHTML = `<b>${label}</b><div class="box">${html}</div>`;
     grid.appendChild(c);
-    try { make(c.querySelector(".box")); } catch (err) { c.querySelector("b").textContent += " ERR " + err.message; }
+    try { if (after) after(c.querySelector(".box")); } catch (err) { c.querySelector("b").textContent += " ERR " + err.message; }
   }
-  const stripes = (css) => { const d = document.createElement("div"); d.className = "stripes"; if (css) d.style.cssText = css; return d; };
+  // The filtered element: 100 x 60, clips, carries the lens filter.
+  const F = (inner, extra = "") => `<div class="f" style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;filter:url(#lens);${extra}">${inner}</div>`;
+  const big = (h, css) => `<div style="width:400px;height:${h}px;background:${S};${css}"></div>`;
 
-  cell("A no filter", (b) => b.appendChild(stripes()));
-  cell("B css hue-rotate()", (b) => b.appendChild(stripes("filter:hue-rotate(90deg)")));
-  cell("C url colour matrix", (b) => b.appendChild(stripes("filter:url(#sMatrix)")));
-  cell("D url offset", (b) => b.appendChild(stripes("filter:url(#sOffset)")));
-  cell("E url blur", (b) => b.appendChild(stripes("filter:url(#sBlur)")));
-  cell("F url flood+composite", (b) => b.appendChild(stripes("filter:url(#sComposite)")));
-  cell("G url displace (turb.)", (b) => b.appendChild(stripes("filter:url(#sTurbDefault)")));
-  cell("H url displace (user units)", (b) => b.appendChild(stripes("filter:url(#sTurbUser)")));
-  cell("I url displace (flood)", (b) => b.appendChild(stripes("filter:url(#sFlood)")));
-  cell("J -webkit-filter url", (b) => b.appendChild(stripes("-webkit-filter:url(#sTurbDefault)")));
-  cell("K SVG filter attr on foreignObject", (b) => {
-    b.innerHTML = `<svg width="100" height="60"><g filter="url(#sTurbDefault)"><foreignObject width="100" height="60"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100px;height:60px;border-radius:30px;background:${STRIPES}"></div></foreignObject></g></svg>`;
-  });
-  cell("L SVG rects + filter attr", (b) => {
-    let r = ""; for (let i = 0; i < 17; i++) r += `<rect x="${i * 6}" y="0" width="6" height="60" fill="${["#ff5a1f", "#f5f2ec", "#16b3a3", "#111"][i % 4]}"/>`;
-    b.innerHTML = `<svg width="100" height="60"><g filter="url(#sTurbDefault)">${r}</g></svg>`;
-  });
-  cell("M url, filter made by script", (b) => {
-    const f = document.createElementNS(SVGNS, "filter"); f.id = "dyn";
-    f.innerHTML = `<feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="1" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="25" xChannelSelector="R" yChannelSelector="G"/>`;
-    document.querySelector("svg.defs").appendChild(f);
-    b.appendChild(stripes("filter:url(#dyn)"));
-  });
-  cell("N url to filter in data: svg", (b) => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><filter id="x"><feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="1" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="25" xChannelSelector="R" yChannelSelector="G"/></filter></svg>`;
-    b.appendChild(stripes(`filter:url("data:image/svg+xml,${encodeURIComponent(svg)}#x")`));
-  });
-  cell("O url + will-change", (b) => b.appendChild(stripes("filter:url(#sTurbDefault);will-change:filter")));
-  cell("P library lens filter (new)", (b) => {
-    const A = OrynexGlass.advanced, maps = A.buildMaps(100, 60, A.paneSampler(100, 60, 30), false, 0, true);
-    A.addFilter("libbb", 100, 60, A.filterBody(maps, {}), true);
-    b.appendChild(stripes("filter:url(#libbb)"));
-  });
-  const huge = (inner) => {
-    const v = document.createElement("div");
-    v.style.cssText = "position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;contain:strict;filter:url(#libbb)";
-    v.innerHTML = inner; return v;
-  };
-  cell("S lens filter, huge child (like the page copy)", (b) => {
-    b.appendChild(huge(`<div style="position:absolute;left:0;top:0;width:400px;height:9000px;transform:translate(-150px,-4000px);background:${STRIPES}"></div>`));
-  });
-  cell("T same, child clipped first", (b) => {
-    b.appendChild(huge(`<div style="position:absolute;inset:0;overflow:hidden"><div style="position:absolute;left:0;top:0;width:400px;height:9000px;transform:translate(-150px,-4000px);background:${STRIPES}"></div></div>`));
-  });
-  cell("Q library mirror mode (new)", (b) => {
-    b.appendChild(stripes());
-    const glass = document.createElement("div");
-    glass.style.cssText = "position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px";
-    b.appendChild(glass);
-    OrynexGlass.configure({ mirror: true });
-    OrynexGlass.attach(glass);
-  });
+  cell("1 small child (works)", F(big(60, "")));
+  cell("2 abs child 400x1000 moved", F(big(1000, "position:absolute;left:-150px;top:-470px")));
+  cell("3 abs child 400x2000 moved", F(big(2000, "position:absolute;left:-150px;top:-970px")));
+  cell("4 abs child 400x4000 moved", F(big(4000, "position:absolute;left:-150px;top:-1970px")));
+  cell("5 static child 400x4000, margin", F(big(4000, "margin:-1970px 0 0 -150px")));
+  cell("6 transform child 400x4000", F(big(4000, "transform:translate(-150px,-1970px)")));
+  cell("7 scroller, static 400x4000", F(`<div class="sc" style="width:100px;height:60px;overflow:hidden">${big(4000, "")}</div>`), (b) => { const s = b.querySelector(".sc"); s.scrollTop = 1970; s.scrollLeft = 150; });
+  cell("8 scroller, abs child 400x4000", F(`<div class="sc" style="position:relative;width:100px;height:60px;overflow:hidden"><div style="position:relative;width:400px;height:4000px">${big(4000, "position:absolute;left:0;top:0")}</div></div>`), (b) => { const s = b.querySelector(".sc"); s.scrollTop = 1970; s.scrollLeft = 150; });
+  cell("9 background-position (no child)", F("", `background:${S} -150px 0/400px 60px`));
+  cell("10 like 6 + clip-path inset(0)", F(big(4000, "transform:translate(-150px,-1970px)"), "clip-path:inset(0 round 30px)"));
+  cell("11 like 6, child will-change", F(big(4000, "transform:translate(-150px,-1970px);will-change:transform")));
+  cell("12 like 6, filter el. will-change", F(big(4000, "transform:translate(-150px,-1970px)"), "will-change:transform"));
+  cell("13 wide child 4000x60 moved", F(`<div style="position:absolute;left:-1950px;top:0;width:4000px;height:60px;background:${S}"></div>`));
+  cell("14 two levels: filter > clip > big", F(`<div style="position:absolute;inset:0;overflow:hidden;contain:strict">${big(4000, "transform:translate(-150px,-1970px)")}</div>`));
+  cell("15 library mirror (current)", `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;background:${S}"></div><div class="g" style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px"></div>`,
+    (b) => { OrynexGlass.configure({ mirror: true }); OrynexGlass.attach(b.querySelector(".g")); });
 })();
 </script>
 </body>
