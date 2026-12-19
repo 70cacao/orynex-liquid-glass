@@ -152,7 +152,7 @@ footer a { color: var(--ink); }
 #dock { position: fixed; z-index: 11; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: calc(14px * var(--s)); }
 .morph { position: relative; flex: none; }
 .morph-glass { position: absolute; inset: 0; display: none; pointer-events: none; }
-.og-lens .morph.ready .morph-glass { display: block; }
+.og-lens .morph.ready .morph-glass, .og-mirror-on .morph.ready .morph-glass { display: block; }
 .morph-glass::before, .morph-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: none 0 0 / 100% 100% no-repeat; }
 .morph-glass::before { background-image: var(--og-smap, none); }
 .morph-glass::after { background-image: var(--og-lmap, none); opacity: min(1, calc(0.9 * var(--og-k, 1))); }
@@ -160,14 +160,15 @@ footer a { color: var(--ink); }
 .morph-btn svg, .plop svg { width: 44%; height: 44%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 .morph-btn:focus-visible, .plop:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* Without the lens (other browsers, or while the drops are still being computed): every icon is its
-   own frosted circle and a goo filter draws the flowing together. */
-:root:not(.og-lens) .morph-btn, .og-lens .morph:not(.ready) .morph-btn {
+   own frosted circle and a goo filter draws the flowing together. (.og-mirror-on = the lens in
+   Safari / on iPhone and iPad.) */
+:root:not(.og-lens):not(.og-mirror-on) .morph-btn, .og-lens .morph:not(.ready) .morph-btn, .og-mirror-on .morph:not(.ready) .morph-btn {
   background: rgb(12 12 14 / var(--og-tint));
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2), inset 1.5px 1.5px 0 -0.5px rgba(255, 255, 255, 0.22);
   -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6);
 }
 .morph-goo { position: absolute; inset: 0; pointer-events: none; display: none; filter: url(#goo); }
-:root:not(.og-lens) .morph-goo { display: block; }
+:root:not(.og-lens):not(.og-mirror-on) .morph-goo { display: block; }
 .morph-goo span { position: absolute; left: 0; top: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
 .plop { position: relative; flex: none; width: calc(64px * var(--s)); height: calc(64px * var(--s)); border-radius: 50%; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; color: var(--ink); }
 .plop.is-on svg { color: var(--sun); }
@@ -227,7 +228,7 @@ footer a { color: var(--ink); }
     <canvas id="photo-src" aria-hidden="true"></canvas>
     <div id="photo-card" data-orynex-glass data-orynex-backdrop="#photo-src" data-drag>
       <b>Glass over a picture</b>
-      <span>This card names its backdrop. Chrome, Edge and Samsung Internet bend it with the SVG lens; Firefox (also on Android) and Safari bend the same picture with WebGL.</span>
+      <span>This card names its backdrop. Chrome, Edge and Samsung Internet bend it with the SVG lens; Firefox (also on Android), Safari, iPhone and iPad bend the same picture with WebGL.</span>
       <i id="photo-mode">…</i>
     </div>
     <div id="photo-drop" data-orynex-glass data-orynex-backdrop="#photo-src" data-drag title="Drag me"></div>
@@ -303,8 +304,8 @@ footer a { color: var(--ink); }
     <label class="ctl">Tint <output id="o-tint">10 %</output><input id="tint" type="range" min="0" max="60" value="10"></label>
     <label class="chk"><input id="move" type="checkbox" checked><span>Background moves</span></label>
     <label class="chk"><input id="soft" type="checkbox" checked><span>Soft corners (no crease on the diagonal)</span></label>
-    <label class="chk"><input id="fallback" type="checkbox"><span>Show the fallback (like Firefox/Safari)</span></label>
-    <label class="chk"><input id="glbd" type="checkbox"><span>Picture glass via WebGL (as in Firefox/Safari)</span></label>
+    <label class="chk"><input id="fallback" type="checkbox"><span>Show the fallback (like Firefox)</span></label>
+    <label class="chk"><input id="glbd" type="checkbox"><span>Picture glass via WebGL (as in Firefox, Safari)</span></label>
     <button class="reset" id="reset" type="button">Reset</button>
     <p class="hint">Drag the lens, the pill, the card, the bar and this panel. Scroll so text runs under the glass. Bottom: click an icon to swap, the group of three is a drop, the round buttons plop.</p>
   </div>
@@ -438,6 +439,7 @@ footer a { color: var(--ink); }
       this.order = this.btns.map((_, i) => i);
       this.state = kind === "drop" ? "close" : "swap";
       this.frames = null; this.busy = false; this.gen = 0; this.building = false;
+      this.mirror = A.mirror(this.glass);   // Safari / iPhone / iPad: the drops bend a live copy of the page
       this.setGeometry();
       this.btns.forEach((b) => b.addEventListener("click", () => this.click()));
     }
@@ -460,14 +462,15 @@ footer a { color: var(--ink); }
           blob.style.transform = `translate(${(it.x - it.ax).toFixed(2)}px, ${(it.y - it.ay).toFixed(2)}px)`;
         }
       });
-      if (this.frames && A.lensOn) {
+      if (this.frames && (A.lensOn || A.mirrorOn)) {
         const f = this.frames[seq][Math.round(t * (FRAMES - 1))];
-        this.glass.style.backdropFilter = `url(#${f.id})${A.satTail()}`;
+        if (A.lensOn) this.glass.style.backdropFilter = `url(#${f.id})${A.satTail()}`;
+        else this.mirror.setFilter(f.id);
         A.setOverlay(this.glass, f);
       }
     }
     async build() {
-      if (!A.lensOn) return;
+      if (!A.lensOn && !A.mirrorOn) return;
       const gen = ++this.gen;
       this.building = true; G.busy = true;
       try { await this.buildFrames(gen); } finally { if (gen === this.gen) this.building = false; G.busy = morphs.some((m) => m.building); }
@@ -495,7 +498,7 @@ footer a { color: var(--ink); }
           await new Promise((res) => (G.mobile && window.requestIdleCallback ? requestIdleCallback(() => res(), { timeout: 400 }) : setTimeout(res, 0)));
         }
       }
-      await warm(frames, g);
+      if (A.lensOn) await warm(frames, g);
       if (gen !== this.gen) return;
       const old = this.frames;
       this.frames = frames;
@@ -785,21 +788,22 @@ footer a { color: var(--ink); }
   const factor = (v) => Number(v) / 50;   // 50 = as Orynex, 0 = off, 100 = twice
   const kick = () => gpu && gpu.invalidate();
   function showMode() {
-    const mode = $("mode"), on = A.lensOn;
+    const mode = $("mode"), on = G.mode !== "frosted";
     mode.classList.toggle("fb", !on);
     const names = { fast: "fast", balanced: "balanced", high: "high", lean: "lean" };
+    const how = G.mode === "mirror" ? " (Safari / iPhone / iPad: mirror)" : "";
     const lenses = [...document.querySelectorAll("[data-orynex-glass]")].map((el) => G.modeOf(el));
     const count = (m) => lenses.filter((x) => x === m).length;
     const where = `${G.mobile ? "phone/tablet" : "desktop"} · DPR ${(+devicePixelRatio).toFixed(2)}`;
     mode.querySelector("span").textContent = (on
-      ? `Lens active · ${names[G.level]}${G.settings.quality === "auto" ? " (auto)" : ""} · ${count("lens")} lens, ${count("frosted")} frosted, ${count("webgl")} WebGL`
-      : G.supported ? "Fallback: frosted glass (for comparison)" : `No SVG lens in this browser: frosted glass, ${count("webgl")} WebGL`) + ` · ${where}`;
+      ? `Lens active${how} · ${names[G.level]}${G.settings.quality === "auto" ? " (auto)" : ""} · ${count("lens") + count("mirror")} lens, ${count("frosted")} frosted, ${count("webgl")} WebGL`
+      : G.supported ? "Fallback: frosted glass (for comparison)" : `This browser cannot bend page content: frosted glass, ${count("webgl")} WebGL`) + ` · ${where}`;
     mode.title = navigator.userAgent;
-    const pm = { lens: "SVG lens (bends the page itself)", webgl: "WebGL (bends the picture)", frosted: "frosted glass", none: "—" };
+    const pm = { lens: "SVG lens (bends the page itself)", mirror: "mirror lens (bends the page copy)", webgl: "WebGL (bends the picture)", frosted: "frosted glass", none: "—" };
     $("photo-mode").textContent = `Now: ${pm[G.modeOf($("photo-card"))]}`;
   }
   let morphTimer = 0;
-  const rebuildMorphsSoon = () => { clearTimeout(morphTimer); morphTimer = setTimeout(() => morphs.forEach((m) => (A.lensOn ? m.build() : m.setGeometry())), 220); };
+  const rebuildMorphsSoon = () => { clearTimeout(morphTimer); morphTimer = setTimeout(() => morphs.forEach((m) => (A.lensOn || A.mirrorOn ? m.build() : m.setGeometry())), 220); };
   const handlers = {
     bend: (v) => { G.configure({ bend: factor(v) }); $("o-bend").textContent = v; },
     gloss: (v) => { G.configure({ gloss: factor(v) }); $("o-gloss").textContent = v; },
@@ -815,12 +819,12 @@ footer a { color: var(--ink); }
   $("soft").checked = G.settings.softCorners;
   $("soft").addEventListener("change", (e) => { G.configure({ softCorners: e.target.checked }); kick(); });
   const fb = $("fallback");
-  fb.checked = !A.lensOn; fb.disabled = !G.supported;
+  fb.checked = G.mode === "frosted"; fb.disabled = !G.supported;
   fb.addEventListener("change", () => {
     G.configure({ enabled: !fb.checked });
     glbd.disabled = !A.lensOn;
     showMode();
-    if (A.lensOn && morphs.some((m) => !m.frames)) buildMorphs();
+    if ((A.lensOn || A.mirrorOn) && morphs.some((m) => !m.frames)) buildMorphs();
     morphs.forEach((m) => m.rest());
   });
   $("reset").addEventListener("click", () => {

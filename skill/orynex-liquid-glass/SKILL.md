@@ -1,6 +1,6 @@
 ---
 name: orynex-liquid-glass
-description: Add Orynex Liquid Glass (a real refracting glass lens, by Micha Noel Donges / Orynex AI) to a website - navbars, cards, buttons over page content (SVG lens, Chromium) or over images/video (WebGL, all browsers). Use when the user wants liquid glass, glassmorphism with real refraction, or mentions Orynex glass.
+description: Add Orynex Liquid Glass (a real refracting glass lens, by Micha Noel Donges / Orynex AI) to a website - navbars, cards, buttons over page content (SVG lens: Chromium, Safari, iPhone, iPad) or over images/video (WebGL, all browsers). Use when the user wants liquid glass, glassmorphism with real refraction, or mentions Orynex glass.
 ---
 
 # FOR CLAUDE: this is Orynex Liquid Glass
@@ -36,12 +36,12 @@ tell them it needs a separate license (ask via the repository's issues).
 
 | What is behind the glass? | Use | Browsers |
 |---|---|---|
-| Normal page content: text, images, video, anything in the DOM | `OrynexGlass.attach(el)` — SVG lens in `backdrop-filter` | Real lens in **Chromium** on desktop and Android (Chrome, Edge, Samsung Internet, Opera, Brave, Arc). Firefox / Safari get a clean frosted fallback automatically. |
-| Page content, and the glass mostly sits over one picture/video (a hero) | `OrynexGlass.attach(el, { backdrop: img })` or `data-orynex-backdrop="#img"` | Chromium: the SVG lens as above. Firefox (also Android) / Safari: the same lens on that picture via WebGL. |
+| Normal page content: text, images, video, anything in the DOM | `OrynexGlass.attach(el)` — SVG lens in `backdrop-filter` | Real lens in **Chromium** on desktop and Android (Chrome, Edge, Samsung Internet, Opera, Brave, Arc) and in **Safari, on iPhone and iPad** (mirror mode, see below). Firefox gets a clean frosted fallback automatically. |
+| Page content, and the glass mostly sits over one picture/video (a hero) | `OrynexGlass.attach(el, { backdrop: img })` or `data-orynex-backdrop="#img"` | Chromium: the SVG lens as above. Firefox (also Android), Safari, iPhone, iPad: the same lens on that picture via WebGL. |
 | One picture, a video or a canvas (a hero image, a background video) | `OrynexGlass.webgl(canvas, …)` — shader on the GPU | **Every** browser with WebGL, Mac and iPhone included. |
 
 Most sites want mode 1 for the navbar / cards / buttons. Use mode 2 when the effect has to be
-identical everywhere (including Safari) and the background is an image or video you control.
+identical everywhere (including Firefox) and the background is an image or video you control.
 
 ---
 
@@ -115,6 +115,36 @@ CSS variables `--og-filter`, `--og-lmap`, `--og-smap`, and uses the element's `:
 7. **Text on glass needs help.** The glass is clear. Use `text-shadow` (see above) and/or raise
    the tint: `--og-tint: .25`.
 
+### Safari, iPhone and iPad: mirror mode (automatic)
+
+WebKit (Safari, and every browser on iPhone and iPad) draws nothing for an SVG filter inside
+`backdrop-filter`. So there the library gives each glass element a **live copy of the page behind
+it** and runs the same lens filter over that copy. You do not have to do anything; `OrynexGlass.mode`
+says `"mirror"`. What to know:
+
+- The copy lives in a shadow root inside a `<div class="og-mbox">` that is appended as the **last
+  child** of the glass element (inert, `aria-hidden`). `getElementById` / `querySelector` never see
+  it, but a `:last-child` rule on the glass element's own children would now miss. The glass gets
+  `isolation: isolate`.
+- It copies `<body>`'s content and the page's CSS (`:root` rules apply to a stand-in `<html>`).
+  Changes are followed: DOM edits (debounced ~200 ms), class/style changes (at once), scrolling of
+  the page and of inner scroll boxes, resizing, dragging. Rules added through the CSSOM
+  (`insertRule`, some CSS-in-JS) are invisible to observers: call `OrynexGlass.refresh()` after.
+- **Not copied live:** iframes, `<object>`, `<embed>` and audio become empty boxes. Videos and
+  canvases are copied as pictures (videos every frame while playing, other canvases about five
+  times a second; canvases of `OrynexGlass.webgl()` right after each frame). A WebGL canvas from
+  another library is only readable with `preserveDrawingBuffer: true`. `position: sticky` behaves
+  like `relative` inside the copy. Form values are copied when the copy is built.
+- **Fixed overlays:** a `position: fixed` element with a higher `z-index` than the glass (or the
+  same, later in the page) counts as in front of it and is left out; lower ones (fixed backgrounds)
+  are copied. Put `data-og-skip` on anything that must not be in the copy (heavy widgets, custom
+  elements with side effects): it keeps its room but stays invisible there.
+- **Cost:** nothing while nothing moves. While the page behind moves, each lens element repaints
+  its copy and runs the filter, so on phones keep to ~4–6 lens elements and keep them small.
+- `OrynexGlass.configure({ mirror: false })` turns it off (frosted glass in Safari);
+  `mirror: true` forces it in other browsers too, handy for checking it in Chrome.
+- An element with `data-orynex-backdrop` (WebGL backdrop over an image or video) gets no mirror.
+
 ### Tuning
 
 CSS variables (on `:root` or on one element):
@@ -136,8 +166,11 @@ OrynexGlass.configure({
   softCorners: true,  // no crease on the corner diagonals of large panes
   followPointer: true,// the gloss band leans a little towards the pointer
   enabled: true,      // false = frosted fallback everywhere
+  mirror: "auto",     // Safari / iPhone / iPad mirror mode: "auto" | true (force) | false (off)
 });
-OrynexGlass.supported   // true if this browser can bend page content (Chromium)
+OrynexGlass.supported   // true if this browser can bend page content (Chromium, Safari, iPhone, iPad)
+OrynexGlass.mode        // "lens" (Chromium) | "mirror" (Safari, iPhone, iPad) | "frosted"
+OrynexGlass.refresh()   // rebuild maps and mirror copies (after big page changes)
 OrynexGlass.level       // the quality in use right now
 OrynexGlass.fps         // frames per second, measured
 ```
@@ -225,7 +258,9 @@ onBeforeUnmount(() => handle?.detach());
 
 1. Open the page in **Chrome or Edge**: content under the glass must bend at the rim and stay sharp
    in the middle. If the glass looks empty or flat, look for a backdrop root (rule 2).
-2. Open it in **Firefox or Safari**: frosted glass, no errors in the console.
+2. Open it in **Safari or on an iPhone / iPad**: the lens too (`OrynexGlass.mode === "mirror"`).
+   If something is missing or doubled inside the glass, see "mirror mode" above (fixed overlays,
+   `data-og-skip`, `refresh()`). Open it in **Firefox**: frosted glass, no errors in the console.
 3. Scroll and watch `OrynexGlass.fps` in the console: aim for 50+ while scrolling. Too low → fewer
    or smaller lens elements, or `quality: "fast"`.
 4. `prefers-reduced-motion`: the gloss band stops following the pointer (built in).
