@@ -27,7 +27,7 @@
   var doc = global.document;
   var SVGNS = "http://www.w3.org/2000/svg";
   var VERSION = "1.0.0";
-  var BUILD = "2026-12-19.5";   // which file a phone really runs (caches!)
+  var BUILD = "2026-12-19.6";   // which file a phone really runs (caches!)
 
   /* ==========================================================================================
      Can this browser run SVG filters inside backdrop-filter? Only Chromium does.
@@ -1100,7 +1100,9 @@
     // :root never matches inside a copy; the copy's stand-in <html> does.
     return { text: out.join("\n").replace(/:root\b/g, "html"), links: links };
   }
-  var GUARD_CSS = "\n:host{all:initial}*{pointer-events:none!important}";
+  // Inside a copy nothing gets a layer of its own: a real iPhone draws a filtered element unbent when a
+  // descendant has will-change (or a backdrop-filter) — test page 3, case 11.
+  var GUARD_CSS = "\n:host{all:initial}*{pointer-events:none!important;will-change:auto!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
 
   /* ---------- Building the copies ---------- */
   var rebuildTimer = 0, fixedNow = new Map(), mirrorError = null;
@@ -1234,6 +1236,7 @@
   /** A <canvas> (for video/canvas) or <span> standing in for an element that must not be cloned. */
   function standIn(o, tag) {
     var c = doc.createElement(tag);
+    if (tag === "canvas") { c.width = 1; c.height = 1; }   // grows only while it lies under a glass
     for (var i = 0; i < o.attributes.length; i++) {
       var a = o.attributes[i];
       if (/^(id|class|style|title|dir|lang|hidden)$|^data-|^aria-/i.test(a.name)) c.setAttribute(a.name, a.value);
