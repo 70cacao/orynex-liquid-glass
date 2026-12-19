@@ -20,6 +20,7 @@
 <body>
 <h1>iPhone filter test 2</h1>
 <p id="ua"></p>
+<script src="orynex-glass.js"></script>
 
 <!-- Static filters in the markup (not made by script), in a 1x1 svg. -->
 <svg class="defs" aria-hidden="true">
@@ -75,6 +76,19 @@
     b.appendChild(stripes(`filter:url("data:image/svg+xml,${encodeURIComponent(svg)}#x")`));
   });
   cell("O url + will-change", (b) => b.appendChild(stripes("filter:url(#sTurbDefault);will-change:filter")));
+  cell("P library lens filter (new)", (b) => {
+    const A = OrynexGlass.advanced, maps = A.buildMaps(100, 60, A.paneSampler(100, 60, 30), false, 0, true);
+    A.addFilter("libbb", 100, 60, A.filterBody(maps, {}), true);
+    b.appendChild(stripes("filter:url(#libbb)"));
+  });
+  cell("Q library mirror mode (new)", (b) => {
+    b.appendChild(stripes());
+    const glass = document.createElement("div");
+    glass.style.cssText = "position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px";
+    b.appendChild(glass);
+    OrynexGlass.configure({ mirror: true });
+    OrynexGlass.attach(glass);
+  });
 })();
 </script>
 </body>

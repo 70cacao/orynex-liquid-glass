@@ -170,8 +170,10 @@
   }
 
   /** Sample a lens over a w x h box and encode it. fine = a second map for 1/100 px precision.
-   *  scale = map pixels per CSS px (default: the screen's, capped by settings.mapScale). */
-  function buildMaps(w, h, sampler, fine, scale) {
+   *  scale = map pixels per CSS px (default: the screen's, capped by settings.mapScale).
+   *  bbox = encode for a filter in objectBoundingBox units (mirror mode; default: whenever mirror mode is on). */
+  function buildMaps(w, h, sampler, fine, scale, bbox) {
+    if (bbox === undefined) bbox = mirrorOn();
     var dpr = scale > 0 ? Math.min(scale, dprNow()) : dprNow();
     var W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr)), n = W * H;
     var o = { dx: new Float32Array(n), dy: new Float32Array(n), fr: new Float32Array(n), li: new Float32Array(n), sh: new Float32Array(n), al: new Float32Array(n) };
@@ -179,6 +181,9 @@
     var fmax = 1 + 0.06 * Math.max(1, settings.fringe);
     var span = 1, i;
     for (i = 0; i < n; i++) span = Math.max(span, Math.abs(o.dx[i]) * fmax, Math.abs(o.dy[i]) * fmax);
+    // In objectBoundingBox units one displacement scale means scale x width across and scale x height down,
+    // so each axis is normalised to its own span (both at least the real span: nothing clips).
+    var mn = Math.min(w, h), spans = bbox ? [span * w / mn, span * h / mn] : [span, span];
     var disp = [], rest = [];
     for (var ch = 0; ch < 3; ch++) {
       var k = (FRINGE[ch] - 1) * settings.fringe;
@@ -186,7 +191,7 @@
       for (i = 0; i < n; i++) {
         var f = 1 + k * o.fr[i];
         for (var c = 0; c < 2; c++) {
-          var exact = (127 * (c ? o.dy[i] : o.dx[i]) * f) / span;
+          var exact = (127 * (c ? o.dy[i] : o.dx[i]) * f) / spans[c];
           var cv = Math.round(exact);
           a[i * 4 + c] = 128 + cv;
           if (b) b[i * 4 + c] = Math.round(128 + 254 * (exact - cv));
@@ -205,7 +210,7 @@
       M[i * 4] = M[i * 4 + 1] = M[i * 4 + 2] = 255;
       M[i * 4 + 3] = Math.round(255 * o.al[i]);
     }
-    return { w: w, h: h, disp: disp, rest: rest, light: png(W, H, L), shade: png(W, H, S), mask: png(W, H, M), span: span };
+    return { w: w, h: h, disp: disp, rest: rest, light: png(W, H, L), shade: png(W, H, S), mask: png(W, H, M), span: span, bbox: !!bbox };
   }
 
   /**
@@ -227,12 +232,15 @@
 
   /** The inside of one SVG filter. mask = transparent outside the shape (free-form shapes). */
   function filterBody(m, opt) {
+    // m.bbox (mirror mode): every length relative to the element's box. The real iPhone (iOS 27) places a
+    // userSpaceOnUse filter region somewhere else and then draws nothing; objectBoundingBox works there.
+    var bw = m.bbox ? 1 : m.w, bh = m.bbox ? 1 : m.h;
     var img = function (href, res) {
-      return '<feImage href="' + href + '" x="0" y="0" width="' + m.w + '" height="' + m.h + '" preserveAspectRatio="none" result="' + res + '"/>';
+      return '<feImage href="' + href + '" x="0" y="0" width="' + bw + '" height="' + bh + '" preserveAspectRatio="none" result="' + res + '"/>';
     };
-    var scale = 2 * m.span;
+    var scale = m.bbox ? 2 * m.span / Math.min(m.w, m.h) : 2 * m.span;
     var dm = function (input, map, s, base, out) {
-      return '<feDisplacementMap in="' + input + '" in2="' + map + '" scale="' + (s * settings.bend).toFixed(4) + '" data-og-base="' + base.toFixed(4) +
+      return '<feDisplacementMap in="' + input + '" in2="' + map + '" scale="' + (s * settings.bend).toFixed(6) + '" data-og-base="' + base.toFixed(6) +
         '" xChannelSelector="R" yChannelSelector="G" result="' + out + '"/>';
     };
     var finish = function (bent) {
@@ -246,7 +254,7 @@
       return t;
     };
     if (opt.mono) return img(m.disp[1], "m1") + dm("SourceGraphic", "m1", scale, scale, "bent") + finish("bent");
-    var offs = opt.ss ? [[0, 0], [1, 1]] : [[0, 0]];
+    var offs = opt.ss ? [[0, 0], m.bbox ? [1 / m.w, 1 / m.h] : [1, 1]] : [[0, 0]];
     var s = offs.map(function (o, k) { return '<feOffset in="SourceGraphic" dx="' + o[0] + '" dy="' + o[1] + '" result="s' + k + '"/>'; }).join("");
     for (var i = 0; i < 3; i++) {
       s += img(m.disp[i], "m" + i);
@@ -269,7 +277,8 @@
   }
 
   var holder = null;
-  function addFilter(id, w, h, body) {
+  function addFilter(id, w, h, body, bbox) {
+    if (bbox === undefined) bbox = mirrorOn();   // must match buildMaps / filterBody
     if (!holder) {
       holder = doc.createElementNS(SVGNS, "svg");
       holder.setAttribute("width", "0"); holder.setAttribute("height", "0");
@@ -279,7 +288,9 @@
       doc.body.appendChild(holder);
     }
     var f = doc.createElementNS(SVGNS, "filter");
-    var attrs = { filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", x: 0, y: 0, width: w, height: h, "color-interpolation-filters": "sRGB" };
+    var attrs = bbox
+      ? { filterUnits: "objectBoundingBox", primitiveUnits: "objectBoundingBox", x: 0, y: 0, width: 1, height: 1, "color-interpolation-filters": "sRGB" }
+      : { filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", x: 0, y: 0, width: w, height: h, "color-interpolation-filters": "sRGB" };
     f.setAttribute("id", id);
     for (var k in attrs) f.setAttribute(k, String(attrs[k]));
     f.innerHTML = body;
@@ -380,7 +391,7 @@
     if (overBudget(w, h)) { unlens(el, true); return; }
     el.classList.remove("og-frosted");
     var r = radiusOf(el, w, h);
-    var key = [w, h, r, dprNow(), settings.fringe.toFixed(2), settings.softCorners ? 1 : 0, level() === "lean" ? "fast" : level()].join("x");
+    var key = [w, h, r, dprNow(), settings.fringe.toFixed(2), settings.softCorners ? 1 : 0, level() === "lean" ? "fast" : level(), mirrorOn() ? "bb" : "us"].join("x");   // bb: mirror hook
     var m = made.get(key);
     if (!m) {
       lastHeavy = performance.now();
@@ -566,7 +577,7 @@
     for (var k in opts) if (k in settings) settings[k] = k === "softCorners" || k === "enabled" || k === "followPointer" ? !!opts[k] : opts[k];
     doc.documentElement.style.setProperty("--og-k", Number(settings.gloss).toFixed(2));
     doc.querySelectorAll("filter feDisplacementMap[data-og-base]").forEach(function (d) {
-      d.setAttribute("scale", (Number(d.getAttribute("data-og-base")) * settings.bend).toFixed(4));
+      d.setAttribute("scale", (Number(d.getAttribute("data-og-base")) * settings.bend).toFixed(6));
     });
     doc.querySelectorAll("filter [data-og-shine]").forEach(function (c) {
       c.setAttribute("k1", (0.9 * settings.gloss).toFixed(2));
