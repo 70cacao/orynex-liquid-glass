@@ -20,7 +20,7 @@
 <body>
 <h1>iPhone filter test 2</h1>
 <p id="ua"></p>
-<script src="orynex-glass.js"></script>
+<script src="orynex-glass.js?b=2026-12-19.4"></script>
 
 <!-- Static filters in the markup (not made by script), in a 1x1 svg. -->
 <svg class="defs" aria-hidden="true">
@@ -37,7 +37,7 @@
 
 <script>
 (() => {
-  document.getElementById("ua").textContent = navigator.userAgent + " · DPR " + devicePixelRatio;
+  document.getElementById("ua").textContent = navigator.userAgent + " · DPR " + devicePixelRatio + " · build " + ((window.OrynexGlass && OrynexGlass.build) || "old");
   const grid = document.getElementById("grid"), SVGNS = "http://www.w3.org/2000/svg";
   const STRIPES = "repeating-linear-gradient(90deg,#ff5a1f 0 6px,#f5f2ec 6px 12px,#16b3a3 12px 18px,#111 18px 24px)";
   function cell(label, make) {
@@ -80,6 +80,17 @@
     const A = OrynexGlass.advanced, maps = A.buildMaps(100, 60, A.paneSampler(100, 60, 30), false, 0, true);
     A.addFilter("libbb", 100, 60, A.filterBody(maps, {}), true);
     b.appendChild(stripes("filter:url(#libbb)"));
+  });
+  const huge = (inner) => {
+    const v = document.createElement("div");
+    v.style.cssText = "position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;contain:strict;filter:url(#libbb)";
+    v.innerHTML = inner; return v;
+  };
+  cell("S lens filter, huge child (like the page copy)", (b) => {
+    b.appendChild(huge(`<div style="position:absolute;left:0;top:0;width:400px;height:9000px;transform:translate(-150px,-4000px);background:${STRIPES}"></div>`));
+  });
+  cell("T same, child clipped first", (b) => {
+    b.appendChild(huge(`<div style="position:absolute;inset:0;overflow:hidden"><div style="position:absolute;left:0;top:0;width:400px;height:9000px;transform:translate(-150px,-4000px);background:${STRIPES}"></div></div>`));
   });
   cell("Q library mirror mode (new)", (b) => {
     b.appendChild(stripes());

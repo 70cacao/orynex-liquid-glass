@@ -348,7 +348,7 @@ footer a { color: var(--ink); }
   </filter>
 </svg>
 
-<script src="orynex-glass.js"></script>
+<script src="orynex-glass.js?b=2026-12-19.4"></script>
 <script>
 (() => {
   "use strict";
@@ -804,6 +804,7 @@ footer a { color: var(--ink); }
     mode.querySelector("span").textContent = (on
       ? `Lens active${how} · ${names[G.level]}${G.settings.quality === "auto" ? " (auto)" : ""} · ${count("lens") + count("mirror")} lens, ${count("frosted")} frosted, ${count("webgl")} WebGL`
       : G.supported ? "Fallback: frosted glass (for comparison)" : `This browser cannot bend page content: frosted glass, ${count("webgl")} WebGL`) + ` · ${where}` +
+      ` · build ${G.build || "old"}` +
       (pageError || A.mirrorError ? ` · ⚠ ${pageError || "mirror: " + A.mirrorError.message}` : "");
     mode.title = navigator.userAgent;
     const pm = { lens: "SVG lens (bends the page itself)", mirror: "mirror lens (bends the page copy)", webgl: "WebGL (bends the picture)", frosted: "frosted glass", none: "—" };

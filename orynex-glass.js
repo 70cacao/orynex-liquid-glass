@@ -27,6 +27,7 @@
   var doc = global.document;
   var SVGNS = "http://www.w3.org/2000/svg";
   var VERSION = "1.0.0";
+  var BUILD = "2026-12-19.4";   // which file a phone really runs (caches!)
 
   /* ==========================================================================================
      Can this browser run SVG filters inside backdrop-filter? Only Chromium does.
@@ -1507,6 +1508,7 @@
      ========================================================================================== */
   var api = {
     version: VERSION,
+    build: BUILD,
     /** True when page content can really bend here (Chromium: SVG lens; Safari, iPhone, iPad: mirror lens). */
     get supported() { return (CHROMIUM && !IOS) || (WEBKIT && SHADOW_OK); },
     /** "lens" (Chromium), "mirror" (Safari, iPhone, iPad) or "frosted" (fallback) — what attach() does right now. */
