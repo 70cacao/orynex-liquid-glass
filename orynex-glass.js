@@ -1081,7 +1081,7 @@
   var GUARD_CSS = "\n:host{all:initial}*{pointer-events:none!important}";
 
   /* ---------- Building the copies ---------- */
-  var rebuildTimer = 0, fixedNow = new Map();
+  var rebuildTimer = 0, fixedNow = new Map(), mirrorError = null;
   function mirrorRebuildSoon(ms) {
     clearTimeout(rebuildTimer);
     rebuildTimer = setTimeout(rebuildMirrors, ms == null ? 200 : ms);
@@ -1104,7 +1104,11 @@
     while (walker.nextNode()) { /* the filter above does the work */ }
     fixed.glassOut = glassOut;
     fixedNow = fixed;
-    mirrors.forEach(function (st) { if (st.el.isConnected) buildMirror(st, css, fixed); });
+    mirrors.forEach(function (st) {
+      if (!st.el.isConnected) return;
+      // One copy that fails must not take the others down; that glass simply stays frosted.
+      try { buildMirror(st, css, fixed); } catch (err) { mirrorError = err; if (global.console) console.error("OrynexGlass mirror:", err); }
+    });
     syncAll();
     mirrors.forEach(function (st) { applyMirrorFilter(st); syncAnims(st); });
     glOwn.forEach(function (g) { g.invalidate(); });
@@ -1121,7 +1125,9 @@
   function buildMirror(st, css, fixed) {
     var el = st.el, body = doc.body, top = el;
     while (top.parentElement && top.parentElement !== body) top = top.parentElement;
-    var ctx = { el: el, top: top, myZ: parseInt(getComputedStyle(top).zIndex, 10) || 0, fixed: fixed, map: new Map(), media: [], fixedPairs: [], scrollers: [] };
+    var ctx = { el: el, top: top, myZ: parseInt(getComputedStyle(top).zIndex, 10) || 0, fixed: fixed, map: new Map(), media: [], fixedPairs: [], scrollers: [],
+      reuse: new Map(st.media.map(function (p) { return [p[0], p[1]]; })) };   // keep canvas copies: no new canvas memory per rebuild
+    st.top = top; st.myZ = ctx.myZ;
     var html = doc.createElement("html"), fb = doc.createElement("body");
     copyAttrs(doc.documentElement, html);
     copyAttrs(body, fb);
@@ -1148,7 +1154,8 @@
     st.tx = st.ty = NaN; st.bw = st.bh = -1;
     st.built = true;
     ctx.scrollers.forEach(function (p) { p[1].scrollTop = p[0].scrollTop; p[1].scrollLeft = p[0].scrollLeft; });
-    st.media.forEach(function (p) { if (!glCanvases.has(p[0])) copyMedia(p); });
+    var g = el.getBoundingClientRect();
+    st.media.forEach(function (p) { if (!glCanvases.has(p[0]) && overlaps(p[0].getBoundingClientRect(), g)) copyMedia(p); });
   }
 
   /** html/body attributes onto their stand-ins (no event handlers; body keeps its forced layout). */
@@ -1176,7 +1183,11 @@
     var z = ctx.fixed.get(o);
     if (ctx.fixed.glassOut.has(o) || (z !== undefined && inFront(o, z, ctx))) return;   // out of flow: leaving it out moves nothing
     var c;
-    if (MEDIA_TAG.test(tag)) { c = standIn(o, "canvas"); ctx.media.push([o, c, getComputedStyle(o).objectFit || "fill"]); }
+    if (MEDIA_TAG.test(tag)) {
+      c = ctx.reuse && ctx.reuse.get(o);
+      if (c) sizeStandIn(o, c); else c = standIn(o, "canvas");
+      ctx.media.push([o, c, getComputedStyle(o).objectFit || "fill"]);
+    }
     else if (EMBED_TAG.test(tag) || o.hasAttribute("data-og-skip")) {
       c = standIn(o, "span");   // never load a second iframe, play audio twice or start a widget again
       if (!EMBED_TAG.test(tag)) force(c, { visibility: "hidden" });
@@ -1204,10 +1215,18 @@
       var a = o.attributes[i];
       if (/^(id|class|style|title|dir|lang|hidden)$|^data-|^aria-/i.test(a.name)) c.setAttribute(a.name, a.value);
     }
+    sizeStandIn(o, c);
+    return c;
+  }
+  function sizeStandIn(o, c) {
     var cs = getComputedStyle(o);
     force(c, { "box-sizing": "border-box", width: o.offsetWidth + "px", height: o.offsetHeight + "px",
       display: cs.display === "inline" ? "inline-block" : cs.display });
-    return c;
+  }
+  /** A canvas copy that left the glass gives its memory back (iOS has a hard limit for all canvases). */
+  function releaseMedia(p) {
+    var c = p[1];
+    if (c.width > 1 || c.height > 1) { c.width = 1; c.height = 1; p.done = false; }
   }
 
   /** Copy a video frame or a canvas picture into its stand-in, fitted like object-fit. */
@@ -1240,7 +1259,7 @@
         var video = o.localName === "video", playing = video && !o.paused && !o.ended && o.readyState >= 2;
         if (video && !playing && p.done) continue;
         if (!g) g = st.el.getBoundingClientRect();
-        if (!overlaps(o.getBoundingClientRect(), g)) continue;
+        if (!overlaps(o.getBoundingClientRect(), g)) { releaseMedia(p); continue; }
         live = true;
         if (!video && now - (p.t || 0) < 200) continue;
         p.t = now;
@@ -1253,7 +1272,8 @@
   function mirrorGl(cv) {
     mirrors.forEach(function (st) {
       for (var i = 0; i < st.media.length; i++) {
-        if (st.media[i][0] === cv && overlaps(cv.getBoundingClientRect(), st.el.getBoundingClientRect())) copyMedia(st.media[i]);
+        if (st.media[i][0] !== cv) continue;
+        if (overlaps(cv.getBoundingClientRect(), st.el.getBoundingClientRect())) copyMedia(st.media[i]); else releaseMedia(st.media[i]);
       }
     });
   }
@@ -1356,7 +1376,7 @@
 
   function onMutate(list) {
     if (!mirrors.size) return;
-    var rebuild = false, pos = false, roots = false, anims = false;
+    var rebuild = false, pos = false, roots = false, anims = false, patch = new Set();
     var used = function (n) { var u = false; mirrors.forEach(function (st) { if (!u && st.map.has(n)) u = true; }); return u; };
     for (var i = 0; i < list.length; i++) {
       var r = list[i], t = r.target;
@@ -1408,12 +1428,34 @@
         rebuild = true;
         continue;
       }
-      if (used(host)) rebuild = true;
+      if (used(host)) {
+        // New text or children inside the content: patch that element in every copy, unless the change
+        // brings something that needs the full treatment (media, glass, fixed elements).
+        var heavy = Array.prototype.some.call(r.addedNodes, function (n) {
+          return n.nodeType === 1 && (MEDIA_TAG.test(n.localName) || EMBED_TAG.test(n.localName) || attached.has(n) || getComputedStyle(n).position === "fixed" ||
+            !!(n.querySelector && n.querySelector("video,canvas,iframe,object,embed,audio,[data-orynex-glass],.og-glass")));
+        });
+        if (heavy || patch.size > 20) rebuild = true; else patch.add(host);
+      }
     }
+    if (!rebuild) patch.forEach(patchChildren);
     if (roots) mirrors.forEach(function (st) { if (st.html) { copyAttrs(doc.documentElement, st.html); copyAttrs(doc.body, st.body); } });
     if (roots || anims) syncAnimsSoon();
     if (rebuild) mirrorRebuildSoon();
     if (pos) kick(300);
+  }
+
+  /** Replace the copied children of one element (a text or a list that changed). */
+  function patchChildren(o) {
+    if (!o.isConnected) return;
+    mirrors.forEach(function (st) {
+      var c = st.map.get(o);
+      if (!c || !st.built || c.localName !== o.localName) return;
+      while (c.firstChild) c.removeChild(c.firstChild);
+      var ctx = { el: st.el, top: st.top, myZ: st.myZ, fixed: fixedNow, map: st.map, media: st.media, fixedPairs: st.fixed, scrollers: [] };
+      for (var k = o.firstChild; k; k = k.nextSibling) cloneInto(k, c, ctx);
+    });
+    kick(100);
   }
 
   var watchOn = false;
@@ -1477,6 +1519,8 @@
       get lensOn() { return lensOn(); },
       /** Mirror lens (WebKit) for a custom element such as the demo's drops: { setFilter(id), detach() }. */
       get mirrorOn() { return mirrorOn(); },
+      /** The last error while building a mirror copy (null if none). */
+      get mirrorError() { return mirrorError; },
       mirror: function (el) {
         return {
           setFilter: function (id) {

@@ -353,6 +353,10 @@ footer a { color: var(--ink); }
 (() => {
   "use strict";
   const G = window.OrynexGlass;
+  // Errors show up in the status line of the settings panel (handy on a phone without dev tools).
+  let pageError = "";
+  addEventListener("error", (e) => { pageError = String(e.message || e.error || "error").slice(0, 140); });
+  addEventListener("unhandledrejection", (e) => { pageError = String((e.reason && e.reason.message) || e.reason || "rejection").slice(0, 140); });
   const A = G.advanced;
   const root = document.documentElement;
   const $ = (id) => document.getElementById(id);
@@ -799,10 +803,12 @@ footer a { color: var(--ink); }
     const where = `${G.mobile ? "phone/tablet" : "desktop"} · DPR ${(+devicePixelRatio).toFixed(2)}`;
     mode.querySelector("span").textContent = (on
       ? `Lens active${how} · ${names[G.level]}${G.settings.quality === "auto" ? " (auto)" : ""} · ${count("lens") + count("mirror")} lens, ${count("frosted")} frosted, ${count("webgl")} WebGL`
-      : G.supported ? "Fallback: frosted glass (for comparison)" : `This browser cannot bend page content: frosted glass, ${count("webgl")} WebGL`) + ` · ${where}`;
+      : G.supported ? "Fallback: frosted glass (for comparison)" : `This browser cannot bend page content: frosted glass, ${count("webgl")} WebGL`) + ` · ${where}` +
+      (pageError || A.mirrorError ? ` · ⚠ ${pageError || "mirror: " + A.mirrorError.message}` : "");
     mode.title = navigator.userAgent;
     const pm = { lens: "SVG lens (bends the page itself)", mirror: "mirror lens (bends the page copy)", webgl: "WebGL (bends the picture)", frosted: "frosted glass", none: "—" };
-    $("photo-mode").textContent = `Now: ${pm[G.modeOf($("photo-card"))]}`;
+    const pmText = `Now: ${pm[G.modeOf($("photo-card"))]}`;
+    if ($("photo-mode").textContent !== pmText) $("photo-mode").textContent = pmText;   // no DOM change every second
   }
   let morphTimer = 0;
   const rebuildMorphsSoon = () => { clearTimeout(morphTimer); morphTimer = setTimeout(() => morphs.forEach((m) => (A.lensOn || A.mirrorOn ? m.build() : m.setGeometry())), 220); };
@@ -818,6 +824,9 @@ footer a { color: var(--ink); }
   $("quality").addEventListener("change", (e) => G.configure({ quality: e.target.value }));
   $("move").addEventListener("change", (e) => { root.classList.toggle("still", !e.target.checked); kick(); });
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { $("move").checked = false; root.classList.add("still"); }
+  // iPhone / iPad: the lens runs over a live copy of the page, and every frame the page behind moves costs
+  // a filter pass per glass. Start with a still background there; "Background moves" brings the motion back.
+  if (G.mode === "mirror" && G.mobile) { $("move").checked = false; root.classList.add("still"); }
   $("soft").checked = G.settings.softCorners;
   $("soft").addEventListener("change", (e) => { G.configure({ softCorners: e.target.checked }); kick(); });
   const fb = $("fallback");
