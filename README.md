@@ -18,15 +18,15 @@ website.
 | ![Glass over text and a grid](docs/demo-text.jpg) | ![WebGL glass with merging drops](docs/demo-gpu.jpg) |
 
 - **One file**, `orynex-glass.js`: no dependencies, no build step, nothing loaded from the network.
-- **Two modes**: bend real page content (text, images, video) in Chromium browsers, or run the
-  lens as a WebGL shader on the GPU in **every** browser, Mac and iPhone included.
+- **Two modes**: bend real page content (text, images, video) in Chromium browsers **and in Safari,
+  on iPhone and iPad**, or run the lens as a WebGL shader on the GPU in **every** browser.
 - **Liquid**: drops of glass flow into each other and plop apart, live on the GPU.
 - **Fast**: automatic quality, measured at 60–80 fps with a moving background (RTX 2050, Chrome).
-- **Clean fallback**: Firefox and Safari get frosted glass automatically in the DOM mode.
+- **Clean fallback**: Firefox gets frosted glass automatically in the DOM mode.
 
 ## Try it
 
-**Live: https://70cacao.github.io/orynex-liquid-glass/** (best in Chrome or Edge). Or download the
+**Live: https://70cacao.github.io/orynex-liquid-glass/** (Chrome, Edge, Safari, iPhone, iPad). Or download the
 repo and open `index.html` (a double-click is enough). Drag the glass around, scroll text under it, click the icons in the dock, open the *GPU* section
 and pull the drops into each other.
 
@@ -67,9 +67,11 @@ copy that folder into your project's `.claude/skills/`.
 OrynexGlass.attach(el)            // lens on one element → { update(), detach() }
 OrynexGlass.attachAll(selector)   // every match, now and later (default "[data-orynex-glass]")
 OrynexGlass.detach(el)
-OrynexGlass.configure({ bend, gloss, fringe, quality, softCorners, followPointer, enabled })
+OrynexGlass.configure({ bend, gloss, fringe, quality, softCorners, followPointer, enabled, mirror })
 OrynexGlass.webgl(canvas, { source, shapes, overscan, tint, onFrame, animate })
 OrynexGlass.supported             // can this browser bend page content?
+OrynexGlass.mode                  // "lens" (Chromium), "mirror" (Safari, iPhone, iPad) or "frosted"
+OrynexGlass.refresh()             // rebuild everything (after big page changes)
 OrynexGlass.level / .fps          // quality in use, measured frame rate
 ```
 
@@ -88,6 +90,13 @@ bright.
   page behind the element. Light and shade are static CSS layers, so only the displacement runs
   per frame. Large panes get "soft corners": deep inside, the bending direction comes from a field
   rounded by the lens depth, so the picture doesn't crease along the corner diagonals.
+- **Safari, iPhone and iPad (mirror mode)**: WebKit accepts `backdrop-filter: url(#…)` but draws
+  nothing with it, while it runs the very same SVG filter in a plain CSS `filter`. So each glass
+  element gets a live copy of the page behind it (a clone of `<body>`'s content in a shadow root,
+  inert and hidden from screen readers), laid exactly over the real page and kept in step with
+  scrolling, dragging, resizing and DOM changes; that copy goes through the same lens filter.
+  Videos and canvases are copied as pictures, iframes stay empty. Every browser on iPhone and iPad
+  is WebKit, and iPadOS' "Macintosh" user agent is recognised by its touch points.
 - **WebGL mode** is the same maths as a fragment shader (a port of Orynex' desktop HLSL shader).
   All shapes form one distance field; shapes with `merge > 0` combine through a smooth minimum, so
   drops grow a neck, melt together and tear apart again, every frame.
@@ -105,16 +114,24 @@ Measured with the demo page and a moving background (frames per second):
 Rules of thumb: up to ~6 lens elements, large panels as plain frosted glass, animate with
 `transform` instead of size.
 
+Mirror mode (Safari, iPhone, iPad) costs nothing while nothing moves. While the page behind a glass
+moves, every lens element repaints its copy and runs the filter, so the number of lens elements
+matters more there. In WebKit emulation on a PC (software rendering, so only the ratios mean
+anything) the demo ran at 30–40 % of the frame rate of plain frosted glass; on a real iPhone it
+has not been measured yet. `auto` quality drops to `fast` on its own when the frame rate falls.
+
 ## Browser support
 
 | | DOM mode (`attach`) | WebGL mode (`webgl`) |
 |---|---|---|
 | Chrome, Edge, Opera, Brave, Arc | Real lens | Yes |
+| Safari (macOS), every browser on iPhone and iPad | Real lens (mirror mode) | Yes |
 | Firefox | Frosted fallback | Yes |
-| Safari (macOS, iOS) | Frosted fallback | Yes |
 
-SVG filters inside `backdrop-filter` are a Chromium feature; the library detects it and falls back
-on its own.
+SVG filters inside `backdrop-filter` are a Chromium feature. In WebKit the library runs the same
+filter over a live copy of the page instead (mirror mode, see *How it works*); everywhere else it
+falls back to frosted glass on its own. Mirror mode was tested in WebKit with iPhone and iPad
+emulation (Playwright); see [`FOR-CLAUDE.md`](FOR-CLAUDE.md) for what the copy cannot show.
 
 ## License
 

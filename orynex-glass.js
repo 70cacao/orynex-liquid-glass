@@ -10,8 +10,10 @@
  *
  * Two ways to put it on a page:
  *   1. OrynexGlass.attach(el)      — real page content behind the element bends (text, images, video).
- *                                    SVG filter inside `backdrop-filter`: Chromium only (Chrome, Edge,
- *                                    Opera, Brave, Arc). Other browsers get a clean frosted fallback.
+ *                                    Chromium (Chrome, Edge, Opera, Brave, Arc): SVG filter inside
+ *                                    `backdrop-filter`. Safari, iPhone and iPad: the same filter over a
+ *                                    live copy of the page behind the glass ("mirror" mode). Firefox
+ *                                    gets a clean frosted fallback.
  *   2. OrynexGlass.webgl(canvas)   — a WebGL shader on the graphics card, every browser (incl. Safari
  *                                    and Firefox). Bends an image, video or canvas you hand it.
  *
@@ -43,8 +45,9 @@
     quality: "auto",      // "auto" | "fast" | "balanced" | "high"
     softCorners: true,    // no crease along the corner diagonals of large panes
     followPointer: true,  // the gloss band leans a little towards the pointer
+    // mirror: "auto"     — added by the Safari / iPhone / iPad block below
   };
-  var lensOn = function () { return CHROMIUM && settings.enabled; };
+  var lensOn = function () { return CHROMIUM && !IOS && settings.enabled && settings.mirror !== true; };   // mirror hook (IOS: below)
 
   /* ==========================================================================================
      The lens (same maths as Orynex' lens.ts and its desktop HLSL shader)
@@ -319,7 +322,7 @@
   }
 
   function fit(el) {
-    if (!lensOn()) return;
+    if (!lensOn() && !mirrorOn()) return;   // mirror hook
     var w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
     if (w < 16 || h < 16 || w > 4096 || h > 4096) return;
     var r = radiusOf(el, w, h);
@@ -338,6 +341,7 @@
     // Refer to the filter only once it exists: a missing filter switches the whole backdrop-filter off.
     el.style.setProperty("--og-filter", "url(#" + m.id + ")" + satTail());
     setOverlay(el, m.maps);
+    if (mirrorOn()) mirrorUse(el, m.id);   // mirror hook: Safari / iPhone / iPad
   }
 
   /** Remove filters no element uses any more. */
@@ -361,7 +365,10 @@
     }, 120);
   }
 
-  function applyRootClass() { doc.documentElement.classList.toggle("og-lens", lensOn()); }
+  function applyRootClass() {
+    doc.documentElement.classList.toggle("og-lens", lensOn());
+    doc.documentElement.classList.toggle("og-mirror-on", mirrorOn());   // mirror hook
+  }
 
   /** Put the lens on one element. Returns { update(), detach() }. */
   function attach(el) {
@@ -386,6 +393,7 @@
     attached.delete(el);
     if (sizes) sizes.unobserve(el);
     el.classList.remove("og-glass");
+    mirrorUnmount(el);   // mirror hook
     ["--og-filter", "--og-lmap", "--og-smap"].forEach(function (p) { el.style.removeProperty(p); });
     paneOf.delete(el);
     sweep();
@@ -449,7 +457,7 @@
         frames = 0; last = now;
         // Do not judge while maps are being built (the page is busy then, not slow).
         var settled = !api.busy && now - lastHeavy > 2000;
-        if (settings.quality === "auto" && autoLevel === "balanced" && lensOn() && attached.size && settled) {
+        if (settings.quality === "auto" && autoLevel === "balanced" && (lensOn() || mirrorOn()) && attached.size && settled) {   // mirror hook
           samples.push(fpsNow);
           if (samples.length >= 3) {
             var avg = samples.reduce(function (a, b) { return a + b; }, 0) / samples.length;
@@ -483,6 +491,7 @@
       c.setAttribute("k2", (0.45 * settings.gloss).toFixed(2));
     });
     applyRootClass();
+    mirrorConfigure();   // mirror hook
     if (rebuild) {
       refitAll();
       global.dispatchEvent(new CustomEvent("orynexglass:quality", { detail: { level: level() } }));
@@ -689,8 +698,10 @@
       var t = options.tint || [0, 0, 0, 0];
       gl.uniform4f(U.tint, t[0], t[1], t[2], t[3]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (mirrors.size) mirrorGl(cv);   // mirror hook: glass over this canvas gets the picture while it is readable
       if (more || options.animate || options.dynamic || isVideo()) self.invalidate();
     }
+    mirrorRegisterGl(self);   // mirror hook
     var ro = new ResizeObserver(size);
     ro.observe(cv);
     var io = new IntersectionObserver(function (e) { visible = e[0].isIntersecting; self.invalidate(); });
@@ -702,17 +713,522 @@
   }
 
   /* ==========================================================================================
+     Safari, iPhone and iPad: the mirror lens
+     ------------------------------------------------------------------------------------------
+     WebKit parses `backdrop-filter: url(#lens)` but draws nothing with it (CSS.supports even says
+     yes). It does run the very same SVG filter in a plain CSS `filter`. So in WebKit every glass
+     element gets a live copy of the page behind it: a clone of <body>'s content in a shadow root,
+     laid exactly over the real page and kept in step with scrolling, dragging, resizing and DOM
+     changes. That copy goes through the lens filter fit() builds: same maps, same look.
+     Every browser on iPhone and iPad is WebKit (Safari, Chrome, Firefox, Edge); iPadOS reports
+     "Macintosh", so touch Macs count as iPad. Desktop Safari takes the same path.
+     ========================================================================================== */
+  var IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && !!global.navigator && navigator.maxTouchPoints > 1);
+  var WEBKIT = IOS || (!CHROMIUM && /AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\/|Android/.test(ua));
+  var SHADOW_OK = !!(global.Element && Element.prototype.attachShadow) && typeof global.ResizeObserver === "function" &&
+    typeof global.MutationObserver === "function";
+  settings.mirror = "auto";   // "auto" = WebKit only; true = everywhere (testing in Chrome); false = off
+  function mirrorOn() {
+    var m = settings.mirror;
+    return settings.enabled && SHADOW_OK && (m === true || (m === "auto" && WEBKIT));
+  }
+
+  var mirrors = new Map();         // element -> mirror state
+  var glOwn = new Set();           // our webgl() instances: they hand their picture over right after drawing
+  var glCanvases = new WeakSet();
+  var SKIP_TAG = /^(script|style|link|template|noscript|meta|title|base)$/i;
+  var MEDIA_TAG = /^(video|canvas)$/i, EMBED_TAG = /^(iframe|object|embed|audio|frame|frameset|portal)$/i;
+
+  /** The glass material (tint, gloss band, rim) moves from the element onto a layer above the copy. */
+  function skinCss() {
+    var m = /\.og-glass\{background-image:([^;]+);box-shadow:([^;]+);/.exec(CSS_TEXT);
+    return m ? "background-image:" + m[1] + ";box-shadow:" + m[2] : "";
+  }
+  function injectMirrorCss() {
+    if (doc.getElementById("orynex-glass-mirror-css")) return;
+    var s = doc.createElement("style");
+    s.id = "orynex-glass-mirror-css";
+    s.textContent = [
+      ".og-mirror-on .og-mirrored{-webkit-backdrop-filter:none;backdrop-filter:none;background-image:none;isolation:isolate}",
+      ".og-mirror-on .og-glass.og-mirrored::before{display:block;background-image:var(--og-smap,none)}",
+      ".og-mirror-on .og-glass.og-mirrored::after{display:block;background-image:var(--og-lmap,none);opacity:min(1,calc(.9*var(--og-k)))}",
+      ".og-mbox{position:absolute;top:0;right:0;bottom:0;left:0;margin:0;padding:0;border:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:-1;display:none}",
+      ".og-mirror-on .og-mirrored>.og-mbox{display:block}",
+      ".og-mview{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;contain:strict;pointer-events:none}",
+      ".og-mskin{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;pointer-events:none;" + skinCss() + "}",
+    ].join("");
+    (doc.head || doc.documentElement).appendChild(s);
+  }
+
+  /** Inline !important styles that page CSS cannot undo; re-applied after a style attribute is copied. */
+  var forced = new WeakMap();
+  function force(el, props) {
+    var all = forced.get(el) || {};
+    for (var k in props) { all[k] = props[k]; el.style.setProperty(k, props[k], "important"); }
+    forced.set(el, all);
+  }
+  function reforce(el) { var all = forced.get(el); if (all) for (var k in all) el.style.setProperty(k, all[k], "important"); }
+
+  function mirrorMount(el, opt) {
+    if (mirrors.has(el)) return mirrors.get(el);
+    if (!doc.body || !doc.body.contains(el) || el.hasAttribute("data-orynex-backdrop")) return null;
+    injectMirrorCss();
+    var box = doc.createElement("div");
+    box.className = "og-mbox";
+    box.setAttribute("aria-hidden", "true");
+    box.setAttribute("inert", "");
+    var view = doc.createElement("div");
+    view.className = "og-mview";
+    box.appendChild(view);
+    if (!opt || opt.skin !== false) { var skin = doc.createElement("div"); skin.className = "og-mskin"; box.appendChild(skin); }
+    var root = view.attachShadow({ mode: "open" });
+    var sheet = doc.createElement("style");
+    root.appendChild(sheet);
+    var st = { el: el, box: box, view: view, root: root, sheet: sheet, links: [], html: null, body: null, map: new Map(), media: [], fixed: [],
+      id: "", built: false, tx: NaN, ty: NaN, bw: -1, bh: -1 };
+    el.appendChild(box);
+    mirrors.set(el, st);
+    startMirrorWatch();
+    mirrorRebuildSoon(0);
+    return st;
+  }
+  function mirrorUnmount(el) {
+    var st = mirrors.get(el);
+    if (!st) return;
+    mirrors.delete(el);
+    st.box.remove();
+    el.classList.remove("og-mirrored");
+  }
+  /** Called by fit() with the element's lens filter. */
+  function mirrorUse(el, id) {
+    var st = mirrors.get(el) || mirrorMount(el);
+    if (!st) return;
+    st.id = id;
+    applyMirrorFilter(st);
+    kick(150);
+  }
+  function applyMirrorFilter(st) {
+    if (!st.id || !st.built) return;
+    var f = "url(#" + st.id + ")" + satTail();
+    if (st.view.style.filter !== f) st.view.style.filter = f;
+    st.el.classList.add("og-mirrored");
+  }
+  function mirrorConfigure() {
+    if (!mirrorOn()) { Array.from(mirrors.keys()).forEach(mirrorUnmount); return; }
+    attached.forEach(function (el) { if (!mirrors.has(el)) fit(el); });
+    mirrors.forEach(applyMirrorFilter);
+  }
+  function mirrorRefresh() { if (mirrors.size) mirrorRebuildSoon(0); }
+
+  /* ---------- The page CSS, as one text for the copies (same-origin sheets read rule by rule) ---------- */
+  function pageCss() {
+    var out = [], links = [];
+    function rules(list) {
+      var a = [];
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        if (r.type === 3) {   // @import
+          var inner = null;
+          try { inner = r.styleSheet ? rules(r.styleSheet.cssRules) : null; } catch (e) { inner = null; }
+          if (inner == null) { if (r.href) links.push(r.href); continue; }
+          var mt = r.media && r.media.mediaText;
+          a.push(mt ? "@media " + mt + "{" + inner + "}" : inner);
+        } else a.push(r.cssText);
+      }
+      return a.join("\n");
+    }
+    var sheets = doc.styleSheets;
+    for (var i = 0; i < sheets.length; i++) {
+      var s = sheets[i], t = null;
+      if (s.disabled || (s.ownerNode && s.ownerNode.id === "orynex-glass-mirror-css")) continue;
+      try { t = rules(s.cssRules); } catch (e) { t = null; }
+      if (t == null) { if (s.href) links.push(s.href); continue; }
+      var media = s.media && s.media.mediaText;
+      out.push(media && media !== "all" ? "@media " + media + "{" + t + "}" : t);
+    }
+    // :root never matches inside a copy; the copy's stand-in <html> does.
+    return { text: out.join("\n").replace(/:root\b/g, "html"), links: links };
+  }
+  var GUARD_CSS = "\n:host{all:initial}*{pointer-events:none!important}";
+
+  /* ---------- Building the copies ---------- */
+  var rebuildTimer = 0, fixedNow = new Map();
+  function mirrorRebuildSoon(ms) {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(rebuildMirrors, ms == null ? 200 : ms);
+  }
+  function rebuildMirrors() {
+    rebuildTimer = 0;
+    if (!mirrors.size || !doc.body) return;
+    lastHeavy = performance.now();
+    var css = pageCss();
+    var fixed = new Map();   // every position:fixed element of the page -> its z-index
+    var glassOut = new Set();   // glass that is out of flow: never part of a copy
+    var walker = doc.createTreeWalker(doc.body, 1, function (n) {
+      if (SKIP_TAG.test(n.localName) || n === holder) return 2;
+      var cs = getComputedStyle(n);
+      if (cs.position === "fixed") fixed.set(n, parseInt(cs.zIndex, 10) || 0);
+      if (!attached.has(n) && !mirrors.has(n)) return 1;
+      if (cs.position === "fixed" || cs.position === "absolute") glassOut.add(n);
+      return 2;   // nothing inside a glass element is behind it
+    });
+    while (walker.nextNode()) { /* the filter above does the work */ }
+    fixed.glassOut = glassOut;
+    fixedNow = fixed;
+    mirrors.forEach(function (st) { if (st.el.isConnected) buildMirror(st, css, fixed); });
+    syncAll();
+    mirrors.forEach(function (st) { applyMirrorFilter(st); syncAnims(st); });
+    glOwn.forEach(function (g) { g.invalidate(); });
+    kick(300);
+  }
+
+  function canvasColor() {
+    var h = getComputedStyle(doc.documentElement), b = getComputedStyle(doc.body);
+    var clear = function (s) { return /^(transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) && s.backgroundImage === "none"; };
+    if (!clear(h)) return null;                       // the page's own html { background } applies to the stand-in
+    return clear(b) ? "Canvas" : b.backgroundColor;   // body background is the canvas colour
+  }
+
+  function buildMirror(st, css, fixed) {
+    var el = st.el, body = doc.body, top = el;
+    while (top.parentElement && top.parentElement !== body) top = top.parentElement;
+    var ctx = { el: el, top: top, myZ: parseInt(getComputedStyle(top).zIndex, 10) || 0, fixed: fixed, map: new Map(), media: [], fixedPairs: [], scrollers: [] };
+    var html = doc.createElement("html"), fb = doc.createElement("body");
+    copyAttrs(doc.documentElement, html);
+    copyAttrs(body, fb);
+    html.appendChild(fb);
+    for (var n = body.firstChild; n; n = n.nextSibling) cloneInto(n, fb, ctx);
+    var bg = canvasColor();
+    force(html, { display: "block", position: "absolute", left: "0", top: "0", width: "100%", height: "100%", margin: "0", padding: "0", border: "0",
+      overflow: "visible", transform: "none", filter: "none", "min-width": "0", "min-height": "0", "max-width": "none", "max-height": "none" });
+    if (bg) force(html, { "background-color": bg, "background-image": "none" });
+    force(fb, { position: "absolute", left: "0", top: "0", right: "auto", bottom: "auto", margin: "0", "box-sizing": "border-box", overflow: "visible",
+      "min-width": "0", "min-height": "0", "max-width": "none", "max-height": "none" });
+    ctx.fixedPairs.forEach(function (p) { force(p[1], { position: "absolute", margin: "0", right: "auto", bottom: "auto", transform: "none", "box-sizing": "border-box" }); });
+    // Swap in the new copy (style text only when it changed: WebKit then keeps the parsed sheet).
+    var text = css.text + GUARD_CSS;
+    if (st.sheet.textContent !== text) st.sheet.textContent = text;
+    if (st.links.join("\n") !== css.links.join("\n")) {
+      st.root.querySelectorAll("link").forEach(function (l) { l.remove(); });
+      css.links.forEach(function (href) { var l = doc.createElement("link"); l.rel = "stylesheet"; l.href = href; st.root.insertBefore(l, st.sheet); });
+      st.links = css.links;
+    }
+    if (doc.adoptedStyleSheets && "adoptedStyleSheets" in st.root) try { st.root.adoptedStyleSheets = doc.adoptedStyleSheets.slice(); } catch (e) { /* older WebKit */ }
+    if (st.html) st.root.replaceChild(html, st.html); else st.root.appendChild(html);
+    st.html = html; st.body = fb; st.map = ctx.map; st.media = ctx.media; st.fixed = ctx.fixedPairs;
+    st.tx = st.ty = NaN; st.bw = st.bh = -1;
+    st.built = true;
+    ctx.scrollers.forEach(function (p) { p[1].scrollTop = p[0].scrollTop; p[1].scrollLeft = p[0].scrollLeft; });
+    st.media.forEach(function (p) { if (!glCanvases.has(p[0])) copyMedia(p); });
+  }
+
+  /** html/body attributes onto their stand-ins (no event handlers; body keeps its forced layout). */
+  function copyAttrs(from, to) {
+    var i, a;
+    for (i = to.attributes.length - 1; i >= 0; i--) { a = to.attributes[i].name; if (a !== "style" && !from.hasAttribute(a)) to.removeAttribute(a); }
+    for (i = 0; i < from.attributes.length; i++) {
+      a = from.attributes[i];
+      if (/^on/i.test(a.name) || a.name === "style") continue;
+      to.setAttribute(a.name, a.value);
+    }
+    if (from === doc.body) { to.setAttribute("style", from.getAttribute("style") || ""); reforce(to); }
+  }
+
+  /** Does the fixed element o lie in front of this glass (or hold it)? Then it is not behind it. */
+  function inFront(o, z, ctx) {
+    return o.contains(ctx.el) || z > ctx.myZ || (z === ctx.myZ && !!(ctx.top.compareDocumentPosition(o) & 4));
+  }
+
+  function cloneInto(o, parent, ctx) {
+    if (o.nodeType === 3 || o.nodeType === 4) { parent.appendChild(o.cloneNode(false)); return; }
+    if (o.nodeType !== 1) return;
+    var tag = o.localName;
+    if (SKIP_TAG.test(tag) || o === holder || (o.classList && o.classList.contains("og-mbox"))) return;
+    var z = ctx.fixed.get(o);
+    if (ctx.fixed.glassOut.has(o) || (z !== undefined && inFront(o, z, ctx))) return;   // out of flow: leaving it out moves nothing
+    var c;
+    if (MEDIA_TAG.test(tag)) { c = standIn(o, "canvas"); ctx.media.push([o, c, getComputedStyle(o).objectFit || "fill"]); }
+    else if (EMBED_TAG.test(tag) || o.hasAttribute("data-og-skip")) {
+      c = standIn(o, "span");   // never load a second iframe, play audio twice or start a widget again
+      if (!EMBED_TAG.test(tag)) force(c, { visibility: "hidden" });
+    } else c = o.cloneNode(false);
+    parent.appendChild(c);
+    ctx.map.set(o, c);
+    if (z !== undefined) ctx.fixedPairs.push([o, c]);
+    if (c.localName !== tag) return;
+    if (attached.has(o) || mirrors.has(o)) {
+      // Glass inside the content: keep its room, not its look.
+      c.classList.remove("og-glass", "og-mirrored");
+      force(c, { visibility: "hidden", "backdrop-filter": "none", "-webkit-backdrop-filter": "none" });
+    }
+    if (c.hasAttribute("autofocus")) c.removeAttribute("autofocus");
+    if (tag === "img" && c.getAttribute("loading") === "lazy") c.removeAttribute("loading");
+    for (var k = o.firstChild; k; k = k.nextSibling) cloneInto(k, c, ctx);
+    if (tag === "input" || tag === "textarea" || tag === "select") { try { c.value = o.value; c.checked = o.checked; } catch (e) { /* file inputs */ } }
+    if (o.scrollTop || o.scrollLeft) ctx.scrollers.push([o, c]);
+  }
+
+  /** A <canvas> (for video/canvas) or <span> standing in for an element that must not be cloned. */
+  function standIn(o, tag) {
+    var c = doc.createElement(tag);
+    for (var i = 0; i < o.attributes.length; i++) {
+      var a = o.attributes[i];
+      if (/^(id|class|style|title|dir|lang|hidden)$|^data-|^aria-/i.test(a.name)) c.setAttribute(a.name, a.value);
+    }
+    var cs = getComputedStyle(o);
+    force(c, { "box-sizing": "border-box", width: o.offsetWidth + "px", height: o.offsetHeight + "px",
+      display: cs.display === "inline" ? "inline-block" : cs.display });
+    return c;
+  }
+
+  /** Copy a video frame or a canvas picture into its stand-in, fitted like object-fit. */
+  function copyMedia(p) {
+    var o = p[0], c = p[1];
+    var sw = o.videoWidth || o.width, sh = o.videoHeight || o.height, w = c.clientWidth, h = c.clientHeight;
+    if (!sw || !sh || !w || !h) return;
+    var k = Math.min(2, global.devicePixelRatio || 1), W = Math.round(w * k), H = Math.round(h * k);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    var g = c.getContext("2d");
+    if (!g) return;
+    var fit = p[2], s;
+    var dw = W, dh = H;
+    if (fit === "contain" || fit === "cover" || fit === "scale-down" || fit === "none") {
+      s = fit === "cover" ? Math.max(W / sw, H / sh) : fit === "none" ? k : Math.min(W / sw, H / sh);
+      if (fit === "scale-down") s = Math.min(s, k);
+      dw = sw * s; dh = sh * s;
+    }
+    try { g.clearRect(0, 0, W, H); g.drawImage(o, (W - dw) / 2, (H - dh) / 2, dw, dh); p.done = true; } catch (e) { /* not ready */ }
+  }
+  function overlaps(a, b) { return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom); }
+  /** Videos (while playing) and foreign canvases (a few times a second) under a glass. */
+  function liveMedia(now) {
+    var live = false;
+    mirrors.forEach(function (st) {
+      var g = null;
+      for (var i = 0; i < st.media.length; i++) {
+        var p = st.media[i], o = p[0];
+        if (glCanvases.has(o)) continue;
+        var video = o.localName === "video", playing = video && !o.paused && !o.ended && o.readyState >= 2;
+        if (video && !playing && p.done) continue;
+        if (!g) g = st.el.getBoundingClientRect();
+        if (!overlaps(o.getBoundingClientRect(), g)) continue;
+        live = true;
+        if (!video && now - (p.t || 0) < 200) continue;
+        p.t = now;
+        copyMedia(p);
+      }
+    });
+    return live;
+  }
+  /** webgl() hook: right after it drew (its picture is only readable now). */
+  function mirrorGl(cv) {
+    mirrors.forEach(function (st) {
+      for (var i = 0; i < st.media.length; i++) {
+        if (st.media[i][0] === cv && overlaps(cv.getBoundingClientRect(), st.el.getBoundingClientRect())) copyMedia(st.media[i]);
+      }
+    });
+  }
+  function mirrorRegisterGl(g) {
+    glOwn.add(g);
+    glCanvases.add(g.canvas);
+    var destroy = g.destroy;
+    g.destroy = function () { glOwn.delete(g); destroy(); };
+  }
+
+  /* ---------- Keeping the copies in place ---------- */
+  function syncMirror(st) {
+    if (!st.built) return;
+    var el = st.el, r = el.getBoundingClientRect(), b = doc.body.getBoundingClientRect();
+    // Untransformed top-left of the padding box (a centred scale or a translate keep the centre).
+    var ox = r.left + (r.width - el.offsetWidth) / 2 + el.clientLeft, oy = r.top + (r.height - el.offsetHeight) / 2 + el.clientTop;
+    var tx = b.left - ox, ty = b.top - oy;
+    if (tx !== st.tx || ty !== st.ty) {
+      st.tx = tx; st.ty = ty;
+      force(st.body, { transform: "translate(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px)" });
+    }
+    if (b.width !== st.bw || b.height !== st.bh) {
+      st.bw = b.width; st.bh = b.height;
+      force(st.body, { width: b.width + "px", height: b.height + "px" });
+    }
+    for (var i = 0; i < st.fixed.length; i++) {
+      var p = st.fixed[i], q = p[0].getBoundingClientRect(), par = p[1].offsetParent;
+      if (!par) continue;
+      var pr = par.getBoundingClientRect();
+      var L = (q.left - pr.left - par.clientLeft).toFixed(2), T = (q.top - pr.top - par.clientTop).toFixed(2);
+      if (p.L === L && p.T === T && p.W === q.width && p.H === q.height) continue;
+      p.L = L; p.T = T; p.W = q.width; p.H = q.height;
+      force(p[1], { left: L + "px", top: T + "px", width: q.width + "px", height: q.height + "px" });
+    }
+  }
+  function syncAll() { mirrors.forEach(syncMirror); }
+
+  var loopRaf = 0, loopUntil = 0, animating = new Set();
+  function kick(ms) {
+    if (!mirrors.size) return;
+    var until = performance.now() + (ms || 300);
+    if (until > loopUntil) loopUntil = until;
+    if (!loopRaf) loopRaf = requestAnimationFrame(mirrorLoop);
+  }
+  function mirrorLoop(now) {
+    loopRaf = 0;
+    syncAll();
+    var live = liveMedia(now);
+    animating.forEach(function (t) { if (!t.isConnected) animating.delete(t); });
+    if (live || animating.size || now < loopUntil) loopRaf = requestAnimationFrame(mirrorLoop);
+  }
+
+  /** CSS and script animations of the copy run on the same clock as the page's. */
+  function syncAnims(st) {
+    if (!st.built || !st.html.getAnimations || !doc.body.getAnimations) return;
+    try {
+      var byTarget = new Map();
+      st.html.getAnimations({ subtree: true }).forEach(function (a) {
+        var t = a.effect && a.effect.target;
+        if (!t) return;
+        if (!byTarget.has(t)) byTarget.set(t, []);
+        byTarget.get(t).push(a);
+      });
+      var name = function (a) { return a.animationName || a.transitionProperty || a.id || ""; };
+      doc.body.getAnimations({ subtree: true }).forEach(function (a) {
+        var e = a.effect, t = e && e.target;
+        if (!t || t.getRootNode() !== doc) return;
+        var c = st.map.get(t);
+        if (!c) return;
+        var pseudo = e.pseudoElement || "", list = byTarget.get(c) || [], m = null;
+        for (var i = 0; i < list.length; i++) if (name(list[i]) === name(a) && (list[i].effect.pseudoElement || "") === pseudo) { m = list[i]; break; }
+        var scripted = !a.animationName && !a.transitionProperty;
+        if (!m && scripted && e.getKeyframes) {
+          var timing = e.getTiming();
+          if (pseudo) timing.pseudoElement = pseudo;
+          m = c.animate(e.getKeyframes(), timing);
+          m.id = a.id;
+          if (!byTarget.has(c)) byTarget.set(c, []);
+          byTarget.get(c).push(m);
+        }
+        if (!m) return;
+        if (scripted) { if (a.playState === "paused") m.pause(); else if (a.playState === "running" && m.playState !== "running") m.play(); }
+        m.playbackRate = a.playbackRate;
+        if (a.currentTime != null) m.currentTime = a.currentTime;
+      });
+    } catch (err) { /* older WebKit: the copy's animations simply run on their own */ }
+  }
+  var animTimer = 0;
+  function syncAnimsSoon() { clearTimeout(animTimer); animTimer = setTimeout(function () { mirrors.forEach(syncAnims); }, 60); }
+
+  function glassOf(t) {
+    for (var p = t; p && p !== doc.body; p = p.parentNode) if (attached.has(p) || mirrors.has(p)) return p;
+    return null;
+  }
+  function holdsGlass(t) {
+    var hit = false;
+    if (t && t.nodeType === 1) mirrors.forEach(function (st) { if (!hit && t.contains(st.el)) hit = true; });
+    return hit;
+  }
+
+  function onMutate(list) {
+    if (!mirrors.size) return;
+    var rebuild = false, pos = false, roots = false, anims = false;
+    var used = function (n) { var u = false; mirrors.forEach(function (st) { if (!u && st.map.has(n)) u = true; }); return u; };
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i], t = r.target;
+      var host = r.type === "characterData" ? t.parentNode : t;
+      if (!host || (holder && (host === holder || holder.contains(host)))) continue;   // our own filters
+      if (doc.head && doc.head.contains(host)) {
+        // Stylesheets added, removed or edited: the copies need the new CSS (a new <title> does not).
+        var sheetish = function (n) { return n.localName && /^(style|link)$/i.test(n.localName); };
+        if (sheetish(host) || (r.type === "childList" && Array.prototype.some.call(r.addedNodes, sheetish)) ||
+          (r.type === "childList" && Array.prototype.some.call(r.removedNodes, sheetish))) rebuild = true;
+        continue;
+      }
+      if (r.type === "attributes") {
+        if (t === doc.documentElement || t === doc.body) {
+          // <html style> holds CSS variables (they reach the copies by inheritance anyway).
+          if (!(t === doc.documentElement && r.attributeName === "style")) { roots = true; pos = true; }
+          continue;
+        }
+        if (/^(style|link)$/i.test(t.localName)) { rebuild = true; continue; }
+        pos = true;
+        if (glassOf(t)) continue;
+        var nm = r.attributeName;
+        mirrors.forEach(function (st) {
+          var c = st.map.get(t);
+          if (!c) return;
+          if (c.localName === t.localName) {
+            var v = t.getAttribute(nm);
+            if (v == null) c.removeAttribute(nm); else c.setAttribute(nm, v);
+          } else if (nm === "class" || nm === "style") c.setAttribute(nm, t.getAttribute(nm) || "");
+          if (nm === "style") reforce(c);
+        });
+        if (nm === "class" || nm === "style") {
+          anims = true;
+          // An element that just became (or stopped being) position:fixed needs a new copy.
+          var isFixed = getComputedStyle(t).position === "fixed";
+          if (isFixed !== fixedNow.has(t)) rebuild = true;
+        }
+        continue;
+      }
+      var g = glassOf(host);
+      if (g) {
+        var st = mirrors.get(g);
+        if (st && st.box.parentNode !== g) g.appendChild(st.box);   // the element's content was replaced
+        continue;
+      }
+      if (host === doc.body) {
+        var nodes = Array.prototype.slice.call(r.addedNodes).concat(Array.prototype.slice.call(r.removedNodes));
+        if (nodes.every(function (n) { return n.nodeType === 8 || n === holder || (n.localName && /^(script|noscript|template)$/i.test(n.localName)); })) continue;
+        rebuild = true;
+        continue;
+      }
+      if (used(host)) rebuild = true;
+    }
+    if (roots) mirrors.forEach(function (st) { if (st.html) { copyAttrs(doc.documentElement, st.html); copyAttrs(doc.body, st.body); } });
+    if (roots || anims) syncAnimsSoon();
+    if (rebuild) mirrorRebuildSoon();
+    if (pos) kick(300);
+  }
+
+  var watchOn = false;
+  function startMirrorWatch() {
+    if (watchOn) return;
+    watchOn = true;
+    new MutationObserver(onMutate).observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    doc.addEventListener("scroll", function (e) {
+      var t = e.target;
+      if (t && t.nodeType === 1) mirrors.forEach(function (st) { var c = st.map.get(t); if (c) { c.scrollTop = t.scrollTop; c.scrollLeft = t.scrollLeft; } });
+      syncAll();   // same frame as the scroll
+      kick(200);
+    }, { capture: true, passive: true });
+    global.addEventListener("resize", function () { syncAll(); kick(400); mirrorRebuildSoon(250); });
+    if (global.visualViewport) {
+      visualViewport.addEventListener("resize", function () { kick(300); });
+      visualViewport.addEventListener("scroll", function () { kick(300); });
+    }
+    // Glass that moves by a CSS transition or animation (its own or an ancestor's).
+    ["transitionrun", "animationstart"].forEach(function (ev) {
+      doc.addEventListener(ev, function (e) { if (holdsGlass(e.target)) { animating.add(e.target); kick(100); } if (ev === "animationstart") syncAnimsSoon(); }, true);
+    });
+    ["transitionend", "transitioncancel", "animationend", "animationcancel"].forEach(function (ev) {
+      doc.addEventListener(ev, function (e) { if (animating.delete(e.target)) kick(80); }, true);
+    });
+    new ResizeObserver(function () { kick(200); }).observe(doc.body);
+    if (doc.fonts && doc.fonts.addEventListener) doc.fonts.addEventListener("loadingdone", function () { kick(400); });
+    doc.addEventListener("visibilitychange", function () { if (!doc.hidden) { syncAnimsSoon(); kick(300); } });
+  }
+
+  /* ==========================================================================================
      Public API
      ========================================================================================== */
   var api = {
     version: VERSION,
-    /** True when page content can really bend (SVG lens); otherwise attach() gives frosted glass. */
-    supported: CHROMIUM,
+    /** True when page content can really bend here (Chromium: SVG lens; Safari, iPhone, iPad: mirror lens). */
+    get supported() { return (CHROMIUM && !IOS) || (WEBKIT && SHADOW_OK); },
+    /** "lens" (Chromium), "mirror" (Safari, iPhone, iPad) or "frosted" (fallback) — what attach() does right now. */
+    get mode() { return lensOn() ? "lens" : mirrorOn() ? "mirror" : "frosted"; },
     attach: attach,
     detach: detach,
     attachAll: attachAll,
     configure: configure,
-    refresh: refitAll,
+    refresh: function () { refitAll(); mirrorRefresh(); },
     webgl: webgl,
     get settings() { var o = {}; for (var k in settings) o[k] = settings[k]; return o; },
     get level() { return level(); },
@@ -726,6 +1242,18 @@
       addFilter: addFilter, removeFilter: removeFilter, setOverlay: setOverlay, satTail: satTail,
       magnification: magnification, lensRadius: lensRadius, injectCss: injectCss,
       get lensOn() { return lensOn(); },
+      /** Mirror lens (WebKit) for a custom element such as the demo's drops: { setFilter(id), detach() }. */
+      get mirrorOn() { return mirrorOn(); },
+      mirror: function (el) {
+        return {
+          setFilter: function (id) {
+            if (!mirrorOn()) return;
+            var st = mirrors.get(el) || mirrorMount(el, { skin: false });
+            if (st) { st.id = id; applyMirrorFilter(st); }
+          },
+          detach: function () { mirrorUnmount(el); },
+        };
+      },
     },
   };
   global.OrynexGlass = api;
