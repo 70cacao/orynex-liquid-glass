@@ -39,6 +39,13 @@ body { margin: 0; background: #0b0b0c; color: var(--ink); font: 15px/1.5 "Segoe 
 .row .teal { color: var(--teal); }
 .row .line { color: transparent; -webkit-text-stroke: 2px rgba(255, 255, 255, 0.28); }
 @keyframes slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+/* iPhone / iPad (mirror mode): the same motion without transform. A real iPhone leaves transformed
+   content out of the filtered page copy, so the glass would show the circles and the running text missing.
+   A row is as wide as the section, so margin-left: -50% moves it exactly like translateX(-50%). */
+@keyframes drift-m { from { margin: 0; } to { margin: -6vh 0 0 8vw; } }
+@keyframes slide-m { from { margin-left: 0; } to { margin-left: -50%; } }
+.og-mirror-on .blob { animation-name: drift-m; }
+.og-mirror-on .row { animation-name: slide-m; }
 
 #gpu { height: 100vh; min-height: 560px; background: #0b0b0c; touch-action: pan-y; }
 #gpu canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -50,7 +57,7 @@ body { margin: 0; background: #0b0b0c; color: var(--ink); font: 15px/1.5 "Segoe 
 .gpu-head button { pointer-events: auto; font: inherit; font-size: 13px; color: var(--ink); background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
 .gpu-head button:hover { background: rgba(255, 255, 255, 0.2); }
 .gpu-info { display: block; margin-top: 8px; font: 600 11.5px/1.4 Consolas, monospace; opacity: 0.75; }
-.gpu-label { position: absolute; left: 0; top: 0; pointer-events: none; display: grid; justify-items: start; gap: 2px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); will-change: transform; }
+.gpu-label { position: absolute; left: 0; top: 0; pointer-events: none; display: grid; justify-items: start; gap: 2px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .gpu-label span { font-size: 12.5px; opacity: 0.9; }
 .gpu-label b { font: 300 40px/1 "Segoe UI", system-ui, sans-serif; }
 .gpu-nogl { display: none; position: absolute; left: 6vw; bottom: 14vh; max-width: 420px; }
@@ -348,7 +355,7 @@ footer a { color: var(--ink); }
   </filter>
 </svg>
 
-<script src="orynex-glass.js?b=2026-12-19.7"></script>
+<script src="orynex-glass.js?b=2026-12-19.8"></script>
 <script>
 (() => {
   "use strict";
@@ -634,7 +641,8 @@ footer a { color: var(--ink); }
       const k = scaleNow();
       glass.shapes = items.map((s) => ({ x: s.x, y: s.y, width: s.w * k * s.sx, height: s.h * k * s.sy, radius: s.r * k * Math.min(s.sx, s.sy), merge: s.k * k }));
       const card = items.find((s) => s.name === "card");
-      if (card) label.style.transform = `translate(${(card.x - (card.w * k) / 2 + 18).toFixed(1)}px, ${(card.y - (card.h * k) / 2 + 14).toFixed(1)}px)`;
+      // left/top, not transform: the iPhone's mirror copies leave transformed content out.
+      if (card) { label.style.left = `${(card.x - (card.w * k) / 2 + 18).toFixed(1)}px`; label.style.top = `${(card.y - (card.h * k) / 2 + 14).toFixed(1)}px`; }
     }
 
     let drag = null;
