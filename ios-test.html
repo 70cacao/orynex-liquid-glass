@@ -3,56 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orynex Liquid Glass — iPhone filter test 4</title>
+<title>Orynex Liquid Glass — iPhone filter test 5</title>
 <style>
-  body { margin: 0; padding: 8px; background: #111; color: #eee; font: 11px/1.25 system-ui, sans-serif; }
+  body { margin: 0; padding: 8px 8px 260px; background: #111; color: #eee; font: 11px/1.25 system-ui, sans-serif; }
   h1 { font-size: 14px; margin: 0 0 2px; }
   #ua { font: 10px/1.25 monospace; color: #ffc21a; margin: 0 0 6px; word-break: break-all; }
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .cell { background: #1c1c1e; border-radius: 8px; padding: 4px; min-height: 92px; }
   .cell b { display: block; font-size: 11px; margin: 0 0 3px; min-height: 26px; }
   .box { position: relative; width: 100px; height: 60px; }
-  @keyframes move { from { transform: translateX(-20px); } to { transform: translateX(60px); } }
-  .mover { position: absolute; left: 20px; top: 10px; width: 40px; height: 40px; border-radius: 50%; background: #3d7bff; animation: move 3s ease-in-out infinite alternate; }
+  .fixrow { position: fixed; left: 0; right: 0; bottom: 0; height: 240px; background: #1c1c1e; border-top: 2px solid #ffc21a; }
+  .fixrow b { position: absolute; font-size: 11px; color: #ffc21a; }
 </style>
 </head>
 <body>
-<h1>iPhone filter test 4</h1>
+<h1>iPhone filter test 5 — fixed glass</h1>
 <p id="ua"></p>
 <div class="grid" id="grid"></div>
-<script src="orynex-glass.js?b=2026-12-19.5"></script>
+<div class="fixrow" id="fixrow"></div>
+<script src="orynex-glass.js?b=2026-12-19.7"></script>
 <script>
 (() => {
   document.getElementById("ua").textContent = navigator.userAgent + " · DPR " + devicePixelRatio + " · build " + ((window.OrynexGlass && OrynexGlass.build) || "old");
-  const grid = document.getElementById("grid");
+  const grid = document.getElementById("grid"), fixrow = document.getElementById("fixrow");
   const S = "repeating-linear-gradient(90deg,#ff5a1f 0 6px,#f5f2ec 6px 12px,#16b3a3 12px 18px,#111 18px 24px)";
   const A = OrynexGlass.advanced, maps = A.buildMaps(100, 60, A.paneSampler(100, 60, 30), false, 0, true);
   A.addFilter("lens", 100, 60, A.filterBody(maps, {}), true);
-  function cell(label, html, after) {
+  OrynexGlass.configure({ mirror: true });
+  const stripes = (css = "") => `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;background:${S};${css}"></div>`;
+  function cell(label, glassCss) {
     const c = document.createElement("div"); c.className = "cell";
-    c.innerHTML = `<b>${label}</b><div class="box">${html}</div>`;
+    c.innerHTML = `<b>${label}</b><div class="box">${stripes()}<div class="g" style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;${glassCss}"></div></div>`;
     grid.appendChild(c);
-    try { if (after) after(c.querySelector(".box")); } catch (err) { c.querySelector("b").textContent += " ERR " + err.message; }
+    OrynexGlass.attach(c.querySelector(".g"));
   }
-  const F = (inner, extra = "") => `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;filter:url(#lens);${extra}">${inner}</div>`;
-  const big = (h, css, inner = "") => `<div style="width:400px;height:${h}px;background:${S};${css}">${inner}</div>`;
-  const glass = (move, back) => [`${back}<div class="g" data-og-move="${move}" style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px"></div>`,
-    (b) => { OrynexGlass.configure({ mirror: true }); OrynexGlass.attach(b.querySelector(".g")); }];
-  const stripesBack = `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;background:${S}"></div>`;
-  const moverBack = `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;background:${S}"><div class="mover"></div></div>`;
+  // Glass styles in the page flow (the copy shows the stripes behind each one)
+  cell("1 absolute (worked)", "");
+  cell("2 + z-index 10", "z-index:10");
+  cell("3 + will-change", "will-change:transform");
+  cell("4 + transform", "transform:translateX(0)");
+  cell("5 + position:sticky", "position:sticky");
 
-  cell("1 reference (works)", F(big(60, "")));
-  cell("2 small child, transform 10px", F(big(60, "transform:translate(-10px,0)")));
-  cell("3 scroller > transformed big", F(`<div class="sc" style="width:100px;height:60px;overflow:hidden">${big(4000, "transform:translate(0,10px)")}</div>`), (b) => { const s = b.querySelector(".sc"); s.scrollTop = 1970; s.scrollLeft = 150; });
-  cell("4 big abs, wide transformed row inside", F(big(2000, "position:absolute;left:-150px;top:-970px", `<div style="position:absolute;left:-800px;top:970px;width:1825px;height:60px;background:${S};transform:translateX(30px)"></div>`)));
-  cell("5 small animated circle inside", F(big(60, "", `<div class="mover"></div>`)));
-  cell("6 rotated small inside", F(big(60, "position:relative", `<div style="position:absolute;left:30px;top:10px;width:40px;height:40px;background:#3d7bff;transform:rotate(30deg)"></div>`)));
-  cell("7 mirror, scroll (NEW default)", ...glass("scroll", stripesBack));
-  cell("8 mirror, position", ...glass("position", stripesBack));
-  cell("9 mirror, old transform", ...glass("transform", stripesBack));
-  cell("10 mirror scroll over moving circle", ...glass("scroll", moverBack));
-  cell("11 big abs child + animated circle", F(big(2000, "position:absolute;left:-150px;top:-970px", `<div class="mover" style="top:980px;left:170px"></div>`)));
-  cell("12 old 6: transform big (fails)", F(big(4000, "transform:translate(-150px,-1970px)")));
+  // Fixed glass, bottom row of the screen (the fixed row behind them holds stripes)
+  const fixed = [
+    ["7 fixed glass (like the demo)", 8, ""],
+    ["8 fixed + mirror position", 128, ""],
+    ["9 fixed + z-index 10", 248, "z-index:10"],
+  ];
+  fixed.forEach(([label, x, css], i) => {
+    const t = document.createElement("b"); t.textContent = label; t.style.left = x + "px"; t.style.top = "8px"; t.style.width = "110px"; fixrow.appendChild(t);
+    const s = document.createElement("div"); s.style.cssText = `position:fixed;left:${x}px;bottom:120px;width:100px;height:60px;border-radius:30px;background:${S}`; document.body.appendChild(s);
+    const g = document.createElement("div"); g.style.cssText = `position:fixed;left:${x}px;bottom:120px;width:100px;height:60px;border-radius:30px;${css}`;
+    if (i === 1) g.setAttribute("data-og-move", "position");
+    document.body.appendChild(g); OrynexGlass.attach(g);
+  });
+  // A filtered (not mirrored) stripes pill inside a fixed box, and inside an absolute box
+  const f1 = document.createElement("div"); f1.style.cssText = "position:fixed;left:8px;bottom:20px;width:100px;height:60px";
+  f1.innerHTML = stripes("filter:url(#lens)"); document.body.appendChild(f1);
+  const l1 = document.createElement("b"); l1.textContent = "10 filter in fixed box"; l1.style.cssText = "left:8px;top:120px;width:110px"; fixrow.appendChild(l1);
+  const f2 = document.createElement("div"); f2.style.cssText = "position:fixed;left:128px;bottom:20px;width:100px;height:60px;transform:translateX(0)";
+  f2.innerHTML = stripes("filter:url(#lens)"); document.body.appendChild(f2);
+  const l2 = document.createElement("b"); l2.textContent = "11 filter in fixed+transform"; l2.style.cssText = "left:128px;top:120px;width:110px"; fixrow.appendChild(l2);
+  const f3 = document.createElement("div"); f3.style.cssText = "position:fixed;left:248px;bottom:20px;width:100px;height:60px;z-index:10";
+  f3.innerHTML = stripes("filter:url(#lens)"); document.body.appendChild(f3);
+  const l3 = document.createElement("b"); l3.textContent = "12 filter in fixed z10"; l3.style.cssText = "left:248px;top:120px;width:110px"; fixrow.appendChild(l3);
 })();
 </script>
 </body>
