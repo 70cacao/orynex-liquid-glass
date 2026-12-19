@@ -36,7 +36,8 @@ tell them it needs a separate license (ask via the repository's issues).
 
 | What is behind the glass? | Use | Browsers |
 |---|---|---|
-| Normal page content: text, images, video, anything in the DOM | `OrynexGlass.attach(el)` — SVG lens in `backdrop-filter` | Real lens in **Chromium** (Chrome, Edge, Opera, Brave, Arc). Firefox / Safari get a clean frosted fallback automatically. |
+| Normal page content: text, images, video, anything in the DOM | `OrynexGlass.attach(el)` — SVG lens in `backdrop-filter` | Real lens in **Chromium** on desktop and Android (Chrome, Edge, Samsung Internet, Opera, Brave, Arc). Firefox / Safari get a clean frosted fallback automatically. |
+| Page content, and the glass mostly sits over one picture/video (a hero) | `OrynexGlass.attach(el, { backdrop: img })` or `data-orynex-backdrop="#img"` | Chromium: the SVG lens as above. Firefox (also Android) / Safari: the same lens on that picture via WebGL. |
 | One picture, a video or a canvas (a hero image, a background video) | `OrynexGlass.webgl(canvas, …)` — shader on the GPU | **Every** browser with WebGL, Mac and iPhone included. |
 
 Most sites want mode 1 for the navbar / cards / buttons. Use mode 2 when the effect has to be

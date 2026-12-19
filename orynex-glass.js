@@ -11,7 +11,10 @@
  * Two ways to put it on a page:
  *   1. OrynexGlass.attach(el)      — real page content behind the element bends (text, images, video).
  *                                    SVG filter inside `backdrop-filter`: Chromium only (Chrome, Edge,
- *                                    Opera, Brave, Arc). Other browsers get a clean frosted fallback.
+ *                                    Opera, Brave, Arc, Samsung Internet; desktop and Android). Other
+ *                                    browsers get a clean frosted fallback — or, if the element names an
+ *                                    <img>/<video>/<canvas> behind it (data-orynex-backdrop), the same lens
+ *                                    on that picture through WebGL (Firefox incl. Android, Safari).
  *   2. OrynexGlass.webgl(canvas)   — a WebGL shader on the graphics card, every browser (incl. Safari
  *                                    and Firefox). Bends an image, video or canvas you hand it.
  *
@@ -27,10 +30,22 @@
   /* ==========================================================================================
      Can this browser run SVG filters inside backdrop-filter? Only Chromium does.
      ========================================================================================== */
-  var ua = (global.navigator && navigator.userAgent) || "";
-  var brands = (global.navigator && navigator.userAgentData && navigator.userAgentData.brands) || [];
-  var CHROMIUM = brands.some(function (b) { return /Chromium/.test(b.brand); }) ||
-    (/Chrome\/\d+/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua));
+  var nav = global.navigator || {};
+  var ua = nav.userAgent || "";
+  var uad = nav.userAgentData || null;
+  var brands = (uad && uad.brands) || [];
+  var mq = function (q) { return !!(global.matchMedia && matchMedia(q).matches); };
+  // Engine first, by feature: only Blink ships navigator.userAgentData with a "Chromium" brand (Chrome,
+  // Edge, Samsung Internet, Opera, Brave, Vivaldi, Android WebView — desktop and Android alike). It is
+  // missing on plain http:// pages (secure contexts only), so the user agent string stays as a fallback.
+  // iOS browsers are all WebKit, whatever their name (CriOS, EdgiOS, ...).
+  var BLINK = brands.some(function (b) { return /Chromium/.test(b.brand); }) ||
+    (/Chrome\/\d+/.test(ua) && !/CriOS|EdgiOS|FxiOS|OPiOS|Opera Mini/.test(ua));
+  // Then the property itself: an engine that cannot parse url() in backdrop-filter certainly cannot run it.
+  var CAN_URL = !(global.CSS && CSS.supports) || CSS.supports("backdrop-filter", "url(#og)") || CSS.supports("-webkit-backdrop-filter", "url(#og)");
+  var CHROMIUM = BLINK && CAN_URL;
+  // Phones and tablets: a touch screen without a mouse (also Android tablets that send a desktop user agent).
+  var MOBILE = !!(uad && uad.mobile) || /Android|Mobi/.test(ua) || (mq("(pointer: coarse)") && !mq("(any-pointer: fine)"));
 
   /* ==========================================================================================
      Settings (1 = the Orynex design; 0 = off; 2 = twice)
@@ -43,6 +58,8 @@
     quality: "auto",      // "auto" | "fast" | "balanced" | "high"
     softCorners: true,    // no crease along the corner diagonals of large panes
     followPointer: true,  // the gloss band leans a little towards the pointer
+    mapScale: 2,          // resolution of the lens maps per CSS px, at most the screen's (phones: 3 brings nothing visible)
+    webglBackdrop: "auto",// elements with a backdrop source: "auto" = WebGL where the SVG lens can't run | "always" | "never"
   };
   var lensOn = function () { return CHROMIUM && settings.enabled; };
 
@@ -52,7 +69,10 @@
   var FRINGE = [1.06, 1, 0.94];   // red sampled a little further out than green, blue a little less
   var REFRACT = 0.28;             // how strongly the slope bends: the glass's "thickness"
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function dprNow() { return Math.min(2, Math.max(1, Math.round(global.devicePixelRatio || 1))); }
+  // Map resolution: the screen's pixel ratio, capped by settings.mapScale (default 2). Phones report 2.6–3.5;
+  // the maps are smooth fields that the browser scales up, so 2 looks the same there and costs 2.25x less
+  // than 3 to compute (measured on the demo at DPR 3: mean difference 0.4 of 255, not visible).
+  function dprNow() { return Math.min(Math.max(1, Number(settings.mapScale) || 2), Math.max(1, Math.round(global.devicePixelRatio || 1))); }
 
   /** Lens depth: the whole short half of a pill, only the outer 64 px of a large card. */
   function lensRadius(w, h) { return Math.min(Math.min(w, h) / 2, 64); }
@@ -147,9 +167,10 @@
     return canvas.toDataURL();
   }
 
-  /** Sample a lens over a w x h box and encode it. fine = a second map for 1/100 px precision. */
-  function buildMaps(w, h, sampler, fine) {
-    var dpr = dprNow();
+  /** Sample a lens over a w x h box and encode it. fine = a second map for 1/100 px precision.
+   *  scale = map pixels per CSS px (default: the screen's, capped by settings.mapScale). */
+  function buildMaps(w, h, sampler, fine, scale) {
+    var dpr = scale > 0 ? Math.min(scale, dprNow()) : dprNow();
     var W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr)), n = W * H;
     var o = { dx: new Float32Array(n), dy: new Float32Array(n), fr: new Float32Array(n), li: new Float32Array(n), sh: new Float32Array(n), al: new Float32Array(n) };
     for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) sampler((x + 0.5) / dpr, (y + 0.5) / dpr, o, y * W + x);
@@ -195,6 +216,8 @@
     high: { ss: true, fine: true, mono: false, overlay: false, sat: true },
     balanced: { ss: false, fine: false, mono: false, overlay: true, sat: false },
     fast: { ss: false, fine: false, mono: true, overlay: true, sat: false },
+    // lean = fast, and only the smaller elements keep the lens (see overBudget): for slow phones.
+    lean: { ss: false, fine: false, mono: true, overlay: true, sat: false, lean: true },
   };
   var autoLevel = "balanced";
   function level() { return settings.quality === "auto" ? autoLevel : settings.quality; }
@@ -292,6 +315,11 @@
     ".og-glass::before,.og-glass::after{content:\"\";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:none 0 0/100% 100% no-repeat;display:none}",
     ".og-lens .og-glass::before{display:block;background-image:var(--og-smap,none)}",
     ".og-lens .og-glass::after{display:block;background-image:var(--og-lmap,none);opacity:min(1,calc(.9*var(--og-k)))}",
+    // Over budget (phones, "lean"): frosted glass. Drawn by WebGL: the canvas brings its own light.
+    ".og-lens .og-glass.og-frosted,.og-lens .og-glass.og-has-gl{-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6)}",
+    ".og-lens .og-glass.og-frosted::before,.og-lens .og-glass.og-frosted::after,.og-glass.og-has-gl::before,.og-glass.og-has-gl::after{display:none}",
+    ".og-glass.og-has-gl{isolation:isolate}",
+    ".og-gl{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:inherit;pointer-events:none;z-index:-1;display:block}",
     "@media (prefers-reduced-transparency:reduce){.og-glass{--og-tint:.85}}",
   ].join("");
   function injectCss() {
@@ -318,12 +346,37 @@
     return Math.round(/%\s*$/.test(v) ? (Math.min(w, h) * n) / 100 : n);
   }
 
+  /**
+   * Lens budget: the lens costs GPU time in proportion to its area x pixel ratio², every frame the content
+   * behind it moves. On phones (quality "auto") a pane larger than 35 % of the screen stays frosted glass;
+   * at the "lean" level so does anything above 12 % of the screen, and only the four smallest keep the lens.
+   */
+  function overBudget(w, h) {
+    var view = Math.max(1, global.innerWidth * global.innerHeight), a = w * h;
+    if (settings.quality === "auto" && MOBILE && a > 0.35 * view) return true;
+    if (!Q().lean) return false;
+    if (a > 0.12 * view) return true;
+    var areas = [];
+    attached.forEach(function (e) { if (!glPanes.has(e)) areas.push(Math.round(e.offsetWidth) * Math.round(e.offsetHeight)); });
+    areas.sort(function (x, y) { return x - y; });
+    return areas.length > 4 && a > areas[3];
+  }
+  function unlens(el, frosted) {
+    el.classList.toggle("og-frosted", !!frosted);
+    el.style.removeProperty("--og-filter");
+    setOverlay(el, null);
+    paneOf.delete(el);
+  }
+
   function fit(el) {
     if (!lensOn()) return;
+    if (glPanes.has(el)) { unlens(el, false); return; }   // drawn by WebGL instead (webglBackdrop "always")
     var w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
     if (w < 16 || h < 16 || w > 4096 || h > 4096) return;
+    if (overBudget(w, h)) { unlens(el, true); return; }
+    el.classList.remove("og-frosted");
     var r = radiusOf(el, w, h);
-    var key = [w, h, r, dprNow(), settings.fringe.toFixed(2), settings.softCorners ? 1 : 0, level()].join("x");
+    var key = [w, h, r, dprNow(), settings.fringe.toFixed(2), settings.softCorners ? 1 : 0, level() === "lean" ? "fast" : level()].join("x");
     var m = made.get(key);
     if (!m) {
       lastHeavy = performance.now();
@@ -363,29 +416,49 @@
 
   function applyRootClass() { doc.documentElement.classList.toggle("og-lens", lensOn()); }
 
-  /** Put the lens on one element. Returns { update(), detach() }. */
-  function attach(el) {
-    if (!el || attached.has(el)) return handle(el);
+  /**
+   * Put the lens on one element. Returns { update(), detach() }.
+   * options.backdrop (or the attribute data-orynex-backdrop="#id"): an <img>, <video> or <canvas> that lies
+   * behind the element. Where the SVG lens can't run (Firefox, Safari), that source is bent with WebGL.
+   */
+  function attach(el, options) {
+    if (!el) return handle(el);
+    if (options && options.backdrop) backdrops.set(el, options);
+    if (attached.has(el)) { glSync(el); return handle(el); }
     injectCss();
     applyRootClass();
     startPointer();
     if (getComputedStyle(el).position === "static") el.style.position = "relative";
     el.classList.add("og-glass");
     attached.add(el);
-    if (!sizes) sizes = new ResizeObserver(function (entries) { refitSoon(entries.map(function (e) { return e.target; })); });
+    if (!sizes) {
+      sizes = new ResizeObserver(function (entries) { refitSoon(entries.map(function (e) { return e.target; })); });
+      // The lens budget depends on the screen size (phones turning, the URL bar folding away).
+      global.addEventListener("resize", function () { if (MOBILE) refitSoon(Array.from(attached)); }, { passive: true });
+    }
     sizes.observe(el);
+    glSync(el);
     fit(el);
     startMeter();
     return handle(el);
   }
   function handle(el) {
-    return { element: el, update: function () { fit(el); sweep(); }, detach: function () { detach(el); } };
+    return {
+      element: el,
+      update: function () {
+        glSync(el); fit(el); sweep();
+        var p = glPanes.get(el);
+        if (p) p.glass.setSource(p.src, p.opts.dynamic);   // the backdrop canvas was redrawn: upload it again
+      },
+      detach: function () { detach(el); },
+    };
   }
   function detach(el) {
     if (!attached.has(el)) return;
     attached.delete(el);
     if (sizes) sizes.unobserve(el);
-    el.classList.remove("og-glass");
+    glOff(el);
+    el.classList.remove("og-glass", "og-frosted");
     ["--og-filter", "--og-lmap", "--og-smap"].forEach(function (p) { el.style.removeProperty(p); });
     paneOf.delete(el);
     sweep();
@@ -449,15 +522,18 @@
         frames = 0; last = now;
         // Do not judge while maps are being built (the page is busy then, not slow).
         var settled = !api.busy && now - lastHeavy > 2000;
-        if (settings.quality === "auto" && autoLevel === "balanced" && lensOn() && attached.size && settled) {
+        // balanced -> fast below 45 fps; fast -> lean below 28 fps (a 30 Hz battery saver alone does not trigger it).
+        var next = autoLevel === "balanced" ? ["fast", 45] : autoLevel === "fast" ? ["lean", 28] : null;
+        if (settings.quality === "auto" && next && lensOn() && paneOf.size && settled) {
           samples.push(fpsNow);
           if (samples.length >= 3) {
             var avg = samples.reduce(function (a, b) { return a + b; }, 0) / samples.length;
             samples.length = 0;
-            if (avg < 45) {
-              autoLevel = "fast";
+            if (avg < next[1]) {
+              autoLevel = next[0];
+              lastHeavy = now;
               refitAll();
-              global.dispatchEvent(new CustomEvent("orynexglass:quality", { detail: { level: "fast", fps: avg } }));
+              global.dispatchEvent(new CustomEvent("orynexglass:quality", { detail: { level: autoLevel, fps: avg } }));
             }
           }
         } else samples.length = 0;
@@ -472,6 +548,7 @@
     var rebuild = false;
     if ("fringe" in opts && opts.fringe !== settings.fringe) rebuild = true;
     if ("softCorners" in opts && !!opts.softCorners !== settings.softCorners) rebuild = true;
+    if ("mapScale" in opts && opts.mapScale !== settings.mapScale) rebuild = true;
     if ("quality" in opts && opts.quality !== settings.quality) { rebuild = true; if (opts.quality === "auto") autoLevel = "balanced"; }
     for (var k in opts) if (k in settings) settings[k] = k === "softCorners" || k === "enabled" || k === "followPointer" ? !!opts[k] : opts[k];
     doc.documentElement.style.setProperty("--og-k", Number(settings.gloss).toFixed(2));
@@ -483,6 +560,7 @@
       c.setAttribute("k2", (0.45 * settings.gloss).toFixed(2));
     });
     applyRootClass();
+    attached.forEach(glSync);   // WebGL panes follow enabled / webglBackdrop / bend / gloss / fringe
     if (rebuild) {
       refitAll();
       global.dispatchEvent(new CustomEvent("orynexglass:quality", { detail: { level: level() } }));
@@ -496,7 +574,12 @@
   var MAX_SHAPES = 12;
   var VS = "attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }";
   var FS = [
+    // Older phone GPUs (e.g. Mali-400) have no highp in fragment shaders: fall back instead of failing to compile.
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH",
     "precision highp float;",
+    "#else",
+    "precision mediump float;",
+    "#endif",
     "uniform sampler2D src;",
     "uniform vec2 res;        // canvas, device px",
     "uniform float dpr;",
@@ -506,6 +589,7 @@
     "uniform int count;",
     "uniform float strength, gloss, fringeK, soft;",
     "uniform vec4 tint;",
+    "uniform float clear;     // 1 = transparent outside the shape and outside the source (glass on an element)",
     "float rrect(vec2 p, vec2 c, vec2 h, float r) { vec2 q = abs(p - c) - (h - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }",
     "float smin(float a, float b, float k) { if (k <= 0.0) return min(a, b); float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }",
     "float field(vec2 p, float useSoft) {",
@@ -519,13 +603,13 @@
     "  return d;",
     "}",
     "vec3 tap(vec2 q) { vec2 uv = (q - srcRect.xy) / srcRect.zw; return texture2D(src, vec2(uv.x, 1.0 - uv.y)).rgb; }",
-    "float tanh1(float x) { float e = exp(2.0 * clamp(x, -10.0, 10.0)); return (e - 1.0) / (e + 1.0); }",
+    "float tanh1(float x) { float e = exp(2.0 * clamp(x, -5.0, 5.0)); return (e - 1.0) / (e + 1.0); }",
     "void main() {",
     "  vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) / dpr;",
     "  vec3 back = tap(p);",
     "  float depth = -field(p, 0.0);",
     "  float a = clamp(depth + 0.5, 0.0, 1.0);",
-    "  if (a <= 0.0) { gl_FragColor = vec4(back, 1.0); return; }",
+    "  if (a <= 0.0) { gl_FragColor = vec4(back, 1.0 - clear); return; }",
     "  vec4 na = shp[0]; vec4 nb = shq[0]; float best = 1e5;",
     "  for (int i = 0; i < " + MAX_SHAPES + "; i++) {",
     "    if (i >= count) break;",
@@ -559,7 +643,9 @@
     "  float shade = min(0.75, ring * (0.25 + 0.5 * max(0.0, n.y)) + max(0.0, n.y) * clamp(1.0 - u / 0.35, 0.0, 1.0) * 0.3);",
     "  col *= 1.0 - shade;",
     "  col = clamp(col + light * gloss * (0.45 + 0.9 * col), 0.0, 1.0);",
-    "  gl_FragColor = vec4(mix(back, col, a), 1.0);",
+    "  vec2 sp = (p - srcRect.xy) / srcRect.zw;",
+    "  vec2 inSrc = clamp(min(sp, 1.0 - sp) * srcRect.zw + 0.5, 0.0, 1.0);   // 1 inside the source, soft 1 px edge",
+    "  gl_FragColor = clear > 0.5 ? vec4(col, a * inSrc.x * inSrc.y) : vec4(mix(back, col, a), 1.0);",
     "}",
   ].join("\n");
 
@@ -574,39 +660,54 @@
    *   onFrame     function(time, glass) called before every frame drawn; return true to keep animating
    *   animate     keep drawing every frame while visible (default: only when something changed)
    *   bend, gloss, fringe, softCorners — per-instance overrides of the global settings
+   *   sourceRect  function(W, H, [srcW, srcH]) -> [x, y, width, height]: where the source lies, CSS px of the
+   *               canvas (replaces fit/overscan/pan; used by attach() to bend what lies behind an element)
+   *   transparent the canvas is see-through outside the shapes and outside the source
+   *   maxDpr      resolution cap (default 2)
+   *   onError     function(err) when the source cannot be read (cross-origin without CORS)
    */
   function webgl(cv, options) {
     options = options || {};
-    var gl = cv.getContext("webgl", { alpha: false, antialias: false, premultipliedAlpha: false, powerPreference: "high-performance" });
+    var clear = !!options.transparent;
+    var gl = cv.getContext("webgl", { alpha: clear, antialias: false, premultipliedAlpha: false, powerPreference: "high-performance" });
     if (!gl) return null;
+    var U, tex, lost = false;
     function sh(type, src) {
       var s = gl.createShader(type);
       gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("OrynexGlass shader: " + gl.getShaderInfoLog(s));
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error("OrynexGlass shader: " + gl.getShaderInfoLog(s));
       return s;
     }
-    var prog = gl.createProgram();
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error("OrynexGlass link: " + gl.getProgramInfoLog(prog));
-    gl.useProgram(prog);
-    var buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    var loc = gl.getAttribLocation(prog, "a");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    var U = {};
-    ["src", "res", "dpr", "srcRect", "shp", "shq", "count", "strength", "gloss", "fringeK", "soft", "tint"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
-    var tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.uniform1i(U.src, 0);
+    // Everything that lives on the GPU; run again after a lost context (Android drops them in the background).
+    function init() {
+      var prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error("OrynexGlass link: " + gl.getProgramInfoLog(prog));
+      gl.useProgram(prog);
+      var buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      var loc = gl.getAttribLocation(prog, "a");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      U = {};
+      ["src", "res", "dpr", "srcRect", "shp", "shq", "count", "strength", "gloss", "fringeK", "soft", "tint", "clear"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+      tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.uniform1i(U.src, 0);
+    }
+    init();
+    var onLost = function (e) { e.preventDefault(); lost = true; };
+    var onRestored = function () { lost = false; init(); uploaded = false; gl.viewport(0, 0, cv.width, cv.height); self.invalidate(); };
+    cv.addEventListener("webglcontextlost", onLost);
+    cv.addEventListener("webglcontextrestored", onRestored);
     var dbg = gl.getExtension("WEBGL_debug_renderer_info");
     var renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
 
@@ -629,12 +730,18 @@
       },
       invalidate: function () { if (!raf && !drawing && visible && !destroyed) raf = requestAnimationFrame(draw); },
       render: function () { draw(performance.now()); },
-      destroy: function () { destroyed = true; if (raf) cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); },
+      destroy: function () {
+        destroyed = true; if (raf) cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
+        doc.removeEventListener("visibilitychange", onVisible);
+        cv.removeEventListener("webglcontextlost", onLost); cv.removeEventListener("webglcontextrestored", onRestored);
+        // Free the context right away: browsers allow only a handful (phones fewer).
+        var lose = gl.getExtension("WEBGL_lose_context"); if (lose) lose.loseContext();
+      },
     };
     var isVideo = function () { return global.HTMLVideoElement && source instanceof HTMLVideoElement; };
     function size() {
       var r = cv.getBoundingClientRect();
-      dpr = Math.min(2, global.devicePixelRatio || 1);
+      dpr = Math.min(options.maxDpr || 2, global.devicePixelRatio || 1);
       W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       gl.viewport(0, 0, cv.width, cv.height);
@@ -652,16 +759,21 @@
       // onFrame may move shapes or the pan; returning true asks for the next frame too.
       var more = options.onFrame ? !!options.onFrame(now, self) : false;
       drawing = false;
-      if (!source) return;
+      if (!source || lost) return;
       if (isVideo() && source.readyState < 2) { self.invalidate(); return; }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       if (!uploaded || options.dynamic || isVideo()) {
         try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); uploaded = true; }
-        catch (err) { console.error("OrynexGlass: cannot read the source (cross-origin without CORS?)", err); return; }
+        catch (err) {
+          if (options.onError) options.onError(err);
+          else console.error("OrynexGlass: cannot read the source (cross-origin without CORS?)", err);
+          return;
+        }
       }
       var ss = srcSize(), rect;
-      if (options.fit === "fill") rect = [pan[0], pan[1], W, H];
+      if (options.sourceRect) rect = options.sourceRect(W, H, ss);
+      else if (options.fit === "fill") rect = [pan[0], pan[1], W, H];
       else {
         var k = Math.max(W / ss[0], H / ss[1]) * (options.overscan || 1);
         var dw = ss[0] * k, dh = ss[1] * k;
@@ -688,6 +800,8 @@
       gl.uniform1f(U.soft, opt("softCorners") ? 1 : 0);
       var t = options.tint || [0, 0, 0, 0];
       gl.uniform4f(U.tint, t[0], t[1], t[2], t[3]);
+      gl.uniform1f(U.clear, clear ? 1 : 0);
+      if (clear) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (more || options.animate || options.dynamic || isVideo()) self.invalidate();
     }
@@ -695,10 +809,123 @@
     ro.observe(cv);
     var io = new IntersectionObserver(function (e) { visible = e[0].isIntersecting; self.invalidate(); });
     io.observe(cv);
-    doc.addEventListener("visibilitychange", function () { self.invalidate(); });
+    var onVisible = function () { self.invalidate(); };
+    doc.addEventListener("visibilitychange", onVisible);
     size();
     if (options.source) self.setSource(options.source, options.dynamic);
     return self;
+  }
+
+  /* ==========================================================================================
+     WebGL backdrop: attach(el, { backdrop }) where the SVG lens can't run (Firefox — also on Android —,
+     Safari, old Chromium). A transparent canvas inside the element, behind its content, bends the part of
+     the backdrop source (<img>, <video>, <canvas>) that lies under it. Where the element is not over the
+     source it stays frosted glass. Real DOM content (text) can't be bent this way: no browser API hands
+     page pixels to WebGL.
+     ========================================================================================== */
+  var glPanes = new Map();        // element -> pane
+  var backdrops = new WeakMap();  // element -> attach() options that carry .backdrop
+  var glFailed = new WeakSet();   // sources WebGL may not read (cross-origin without CORS)
+  var GL_MAX = MOBILE ? 4 : 8;    // contexts are scarce: phones allow about 8 for the whole page
+  var glRaf = 0, glIo = null;
+
+  function backdropOf(el) {
+    var o = backdrops.get(el), b = o && o.backdrop;
+    if (!b && el.getAttribute) b = el.getAttribute("data-orynex-backdrop");
+    if (typeof b === "string") { try { b = doc.querySelector(b); } catch (e) { b = null; } }
+    return b && /^(IMG|VIDEO|CANVAS)$/.test(b.tagName) && !glFailed.has(b) ? b : null;
+  }
+  function glWanted(el) {
+    if (!settings.enabled || settings.webglBackdrop === "never" || !attached.has(el)) return null;
+    if (settings.webglBackdrop !== "always" && lensOn()) return null;
+    return backdropOf(el);
+  }
+  function tintOf(el) {
+    var cs = getComputedStyle(el);
+    var rgb = (cs.getPropertyValue("--og-tint-rgb").trim() || "12 12 14").split(/[\s,/]+/).map(Number);
+    var a = parseFloat(cs.getPropertyValue("--og-tint"));
+    return [(rgb[0] || 0) / 255, (rgb[1] || 0) / 255, (rgb[2] || 0) / 255, isFinite(a) ? a : 0.08];
+  }
+  function glSync(el) {
+    var src = glWanted(el), pane = glPanes.get(el);
+    if (pane && pane.src !== src) { glOff(el); pane = null; }
+    if (src && !pane && glPanes.size < GL_MAX) glOn(el, src);
+    pane = glPanes.get(el);
+    if (pane) { pane.opts.tint = tintOf(el); pane.key = ""; pane.glass.invalidate(); }
+  }
+  function glOn(el, src) {
+    var cv = doc.createElement("canvas");
+    cv.className = "og-gl";
+    cv.setAttribute("aria-hidden", "true");
+    el.insertBefore(cv, el.firstChild);
+    var o = backdrops.get(el) || {};
+    var pane = { el: el, src: src, cv: cv, rect: [0, 0, 1, 1], key: "", visible: true };
+    pane.opts = {
+      source: src, transparent: true, tint: tintOf(el),
+      dynamic: !!o.dynamic || (el.hasAttribute && el.hasAttribute("data-orynex-backdrop-dynamic")),
+      sourceRect: function () { return pane.rect; },
+      onError: function () { glFailed.add(src); setTimeout(function () { glOff(el); }, 0); },
+    };
+    try { pane.glass = webgl(cv, pane.opts); } catch (e) { pane.glass = null; }
+    if (!pane.glass) { cv.remove(); return; }
+    glPanes.set(el, pane);
+    el.classList.add("og-has-gl");
+    if (lensOn()) unlens(el, false);
+    if (!glIo) glIo = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { var p = glPanes.get(e.target); if (p) { p.visible = e.isIntersecting; p.key = ""; } });
+    });
+    glIo.observe(el);
+    if (!glRaf) glRaf = requestAnimationFrame(glTick);
+  }
+  function glOff(el) {
+    var p = glPanes.get(el);
+    if (!p) return;
+    glPanes.delete(el);
+    if (glIo) glIo.unobserve(el);
+    p.glass.destroy();
+    p.cv.remove();
+    el.classList.remove("og-has-gl");
+    if (lensOn() && attached.has(el)) fit(el);
+  }
+  /** Where an <img>/<video>/<canvas> draws its picture (object-fit, object-position), viewport CSS px. */
+  function pictureBox(src, r) {
+    var cs = getComputedStyle(src), px = function (v) { return parseFloat(v) || 0; };
+    var x = r.left + px(cs.borderLeftWidth) + px(cs.paddingLeft), y = r.top + px(cs.borderTopWidth) + px(cs.paddingTop);
+    var w = r.width - px(cs.borderLeftWidth) - px(cs.paddingLeft) - px(cs.borderRightWidth) - px(cs.paddingRight);
+    var h = r.height - px(cs.borderTopWidth) - px(cs.paddingTop) - px(cs.borderBottomWidth) - px(cs.paddingBottom);
+    var iw = src.videoWidth || src.naturalWidth || src.width || 1, ih = src.videoHeight || src.naturalHeight || src.height || 1;
+    var fitMode = cs.objectFit || "fill", k;
+    if (fitMode === "cover") k = Math.max(w / iw, h / ih);
+    else if (fitMode === "contain") k = Math.min(w / iw, h / ih);
+    else if (fitMode === "none") k = 1;
+    else if (fitMode === "scale-down") k = Math.min(1, w / iw, h / ih);
+    else return [x, y, w, h];
+    var dw = iw * k, dh = ih * k, pos = (cs.objectPosition || "50% 50%").split(/\s+/);
+    var at = function (v, free) { return /%$/.test(v) ? (free * parseFloat(v)) / 100 : px(v); };
+    return [x + at(pos[0] || "50%", w - dw), y + at(pos[1] || "50%", h - dh), dw, dh];
+  }
+  /** Once per frame: follow scrolling, dragging and resizing; redraw only what moved. */
+  function glTick() {
+    glRaf = 0;
+    glPanes.forEach(function (p) {
+      if (!p.visible) return;
+      var el = p.el, e = el.getBoundingClientRect(), s = p.src.getBoundingClientRect();
+      var w = el.clientWidth, h = el.clientHeight, ox = e.left + el.clientLeft, oy = e.top + el.clientTop;
+      var key = [ox, oy, w, h, s.left, s.top, s.width, s.height].map(function (v) { return v.toFixed(1); }).join();
+      if (key === p.key) return;
+      p.key = key;
+      var b = pictureBox(p.src, s);
+      p.rect = [b[0] - ox, b[1] - oy, b[2], b[3]];
+      p.glass.shapes = [{ x: w / 2, y: h / 2, width: w, height: h, radius: radiusOf(el, w, h) }];
+      p.glass.invalidate();
+    });
+    if (glPanes.size) glRaf = requestAnimationFrame(glTick);
+  }
+  /** What an attached element shows right now: "lens" | "webgl" | "frosted" | "none". */
+  function modeOf(el) {
+    if (!attached.has(el)) return "none";
+    if (glPanes.has(el)) return "webgl";
+    return lensOn() && paneOf.has(el) ? "lens" : "frosted";
   }
 
   /* ==========================================================================================
@@ -708,6 +935,9 @@
     version: VERSION,
     /** True when page content can really bend (SVG lens); otherwise attach() gives frosted glass. */
     supported: CHROMIUM,
+    /** True on phones and tablets (touch screen without a mouse): smaller lens budget, fewer WebGL panes. */
+    mobile: MOBILE,
+    modeOf: modeOf,
     attach: attach,
     detach: detach,
     attachAll: attachAll,

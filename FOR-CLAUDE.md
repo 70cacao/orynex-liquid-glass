@@ -31,7 +31,8 @@ tell them it needs a separate license (ask via the repository's issues).
 
 | What is behind the glass? | Use | Browsers |
 |---|---|---|
-| Normal page content: text, images, video, anything in the DOM | `OrynexGlass.attach(el)` — SVG lens in `backdrop-filter` | Real lens in **Chromium** (Chrome, Edge, Opera, Brave, Arc). Firefox / Safari get a clean frosted fallback automatically. |
+| Normal page content: text, images, video, anything in the DOM | `OrynexGlass.attach(el)` — SVG lens in `backdrop-filter` | Real lens in **Chromium** on desktop and Android (Chrome, Edge, Samsung Internet, Opera, Brave, Arc). Firefox / Safari get a clean frosted fallback automatically. |
+| Page content, and the glass mostly sits over one picture/video (a hero) | `OrynexGlass.attach(el, { backdrop: img })` or `data-orynex-backdrop="#img"` | Chromium: the SVG lens as above. Firefox (also Android) / Safari: the same lens on that picture via WebGL. |
 | One picture, a video or a canvas (a hero image, a background video) | `OrynexGlass.webgl(canvas, …)` — shader on the GPU | **Every** browser with WebGL, Mac and iPhone included. |
 
 Most sites want mode 1 for the navbar / cards / buttons. Use mode 2 when the effect has to be
@@ -130,16 +131,45 @@ OrynexGlass.configure({
   softCorners: true,  // no crease on the corner diagonals of large panes
   followPointer: true,// the gloss band leans a little towards the pointer
   enabled: true,      // false = frosted fallback everywhere
+  mapScale: 2,        // lens map pixels per CSS px (3 on a DPR-3 phone costs 2x and looks the same)
+  webglBackdrop: "auto", // elements with a backdrop: "auto" (WebGL where no SVG lens) | "always" | "never"
 });
 OrynexGlass.supported   // true if this browser can bend page content (Chromium)
+OrynexGlass.mobile      // phone or tablet (touch screen without a mouse)
+OrynexGlass.modeOf(el)  // what el shows now: "lens" | "webgl" | "frosted" | "none"
 OrynexGlass.level       // the quality in use right now
 OrynexGlass.fps         // frames per second, measured
 ```
 
 Quality levels: `balanced` = full look incl. colour fringe; `fast` = no fringe, about twice the
-frame rate; `high` = exactly the desktop look (2 samples + fine maps), slow, for screenshots.
-`auto` starts at `balanced` and drops to `fast` once if the page stays under 45 fps. It fires
-`window` event `orynexglass:quality`.
+frame rate; `lean` = `fast`, and only the four smallest elements keep the lens (anything above 12 % of
+the screen turns frosted), for slow phones; `high` = exactly the desktop look (2 samples + fine maps),
+slow, for screenshots. `auto` starts at `balanced`, drops to `fast` if the page stays under 45 fps
+and to `lean` if it then stays under 28 fps. It fires `window` event `orynexglass:quality`. On phones
+`auto` also keeps any pane larger than 35 % of the screen frosted from the start.
+
+### Glass over a picture in every browser (`backdrop`)
+
+If the glass sits over one `<img>`, `<video>` or `<canvas>` (a hero picture, a background video),
+name it. Chromium still uses the SVG lens; Firefox (desktop and Android) and Safari then bend that
+picture with WebGL instead of showing frosted glass:
+
+```html
+<section class="hero">
+  <img id="hero-img" src="/hero.jpg" style="object-fit: cover">   <!-- same origin or CORS -->
+  <nav class="topbar" data-orynex-glass data-orynex-backdrop="#hero-img">…</nav>
+</section>
+```
+
+or `OrynexGlass.attach(nav, { backdrop: document.getElementById("hero-img") })`.
+
+- `object-fit` / `object-position` of the picture are respected; the glass follows scrolling and
+  dragging by itself. Where it is not over the picture it stays frosted glass.
+- A `<canvas>` you redraw: call `handle.update()` after drawing (or pass `dynamic: true` /
+  attribute `data-orynex-backdrop-dynamic` to upload it every frame). Videos update by themselves.
+- What WebGL can't see is not bent: text and other HTML on top of the picture stay as they are.
+- It puts a `<canvas class="og-gl">` as first child into the element and sets `isolation: isolate`.
+- At most 8 such elements per page (4 on phones): browsers allow only a few WebGL contexts.
 
 ### Framework snippets
 
@@ -215,18 +245,37 @@ onBeforeUnmount(() => handle?.detach());
 
 ---
 
-## 5. Check your work
+## 5. Phones and tablets
+
+The same code runs on Android: Chrome, Samsung Internet, Edge, Opera and Brave get the real lens,
+Firefox for Android gets frosted glass (or WebGL with `backdrop`). iPhone and iPad browsers are all
+Safari inside and behave like Safari. What the library does for phones on its own: maps at 2x even on
+DPR-3 screens, the lens budget and the quality steps above, WebGL panes that survive a lost context.
+What you should do:
+
+1. Fewer and smaller lenses: ~4 on a phone. Big sheets and drawers as plain frosted glass.
+2. Draggable glass needs `touch-action: none` on the glass itself, never on a large area (the page
+   must stay scrollable). For a canvas with draggable shapes, call `preventDefault()` in a
+   `touchstart` listener (`{ passive: false }`) only when the finger lands on a shape — see
+   `examples/webgl-hero.html`.
+3. Fixed glass near the bottom: add `env(safe-area-inset-bottom)` and `viewport-fit=cover`.
+4. Test on a real phone over https or `localhost` (USB port forwarding); `navigator.userAgentData`
+   is missing on plain `http://192.168.…` pages, the library then reads the user agent string.
+
+## 6. Check your work
 
 1. Open the page in **Chrome or Edge**: content under the glass must bend at the rim and stay sharp
    in the middle. If the glass looks empty or flat, look for a backdrop root (rule 2).
 2. Open it in **Firefox or Safari**: frosted glass, no errors in the console.
 3. Scroll and watch `OrynexGlass.fps` in the console: aim for 50+ while scrolling. Too low → fewer
    or smaller lens elements, or `quality: "fast"`.
-4. `prefers-reduced-motion`: the gloss band stops following the pointer (built in).
+4. On a phone (Android Chrome): the glass must bend, dragging/scrolling must work by touch.
+   `OrynexGlass.modeOf(el)` tells you what each element shows.
+5. `prefers-reduced-motion`: the gloss band stops following the pointer (built in).
    `prefers-reduced-transparency`: the tint rises to keep text readable (built in).
-5. Make sure the copyright header at the top of `orynex-glass.js` is still there.
+6. Make sure the copyright header at the top of `orynex-glass.js` is still there.
 
-## 6. Credit (optional, appreciated)
+## 7. Credit (optional, appreciated)
 
 ```html
 <a href="https://github.com/70cacao/orynex-liquid-glass">Glass by Orynex</a>

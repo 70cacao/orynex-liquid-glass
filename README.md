@@ -22,7 +22,10 @@ website.
   lens as a WebGL shader on the GPU in **every** browser, Mac and iPhone included.
 - **Liquid**: drops of glass flow into each other and plop apart, live on the GPU.
 - **Fast**: automatic quality, measured at 60–80 fps with a moving background (RTX 2050, Chrome).
-- **Clean fallback**: Firefox and Safari get frosted glass automatically in the DOM mode.
+- **Phones**: the same lens on Android (Chrome, Samsung Internet, Edge, Opera, Brave), with a lens budget
+  and automatic quality steps for slower phones, and touch dragging in the demo.
+- **Clean fallback**: Firefox and Safari get frosted glass automatically in the DOM mode, or the lens via
+  WebGL when the glass lies over a picture you name (`data-orynex-backdrop`).
 
 ## Try it
 
@@ -65,13 +68,19 @@ copy that folder into your project's `.claude/skills/`.
 
 ```js
 OrynexGlass.attach(el)            // lens on one element → { update(), detach() }
+OrynexGlass.attach(el, { backdrop: img })  // …and where the SVG lens can't run, bend that img/video/canvas with WebGL
 OrynexGlass.attachAll(selector)   // every match, now and later (default "[data-orynex-glass]")
 OrynexGlass.detach(el)
-OrynexGlass.configure({ bend, gloss, fringe, quality, softCorners, followPointer, enabled })
+OrynexGlass.configure({ bend, gloss, fringe, quality, softCorners, followPointer, enabled, mapScale, webglBackdrop })
 OrynexGlass.webgl(canvas, { source, shapes, overscan, tint, onFrame, animate })
 OrynexGlass.supported             // can this browser bend page content?
 OrynexGlass.level / .fps          // quality in use, measured frame rate
+OrynexGlass.modeOf(el)            // "lens" | "webgl" | "frosted" | "none"
+OrynexGlass.mobile                // phone or tablet (touch screen without a mouse)
 ```
+
+The attribute `data-orynex-backdrop="#hero-img"` does the same as the `backdrop` option for
+`attachAll()`.
 
 CSS variables: `--og-tint` (0–1), `--og-tint-rgb`, and `data-og-theme="light"` for light pages.
 
@@ -102,19 +111,35 @@ Measured with the demo page and a moving background (frames per second):
 | `balanced` (with colour fringe) | 51 | 61 |
 | `fast` (no fringe) | 128 | 79 |
 
-Rules of thumb: up to ~6 lens elements, large panels as plain frosted glass, animate with
+Phone emulation (Pixel, 412 x 915 at DPR 2.63, CPU throttled 4x, RTX 2050, headless Chrome without a
+frame cap, so the numbers show headroom, not a phone's real frame rate):
+
+| Quality | fps over the moving demo | Lenses |
+|---|---|---|
+| `balanced` | 49 | 8 |
+| `fast` | 114 | 8 |
+| `lean` | 139 | 4 (the rest frosted) |
+
+Building the lens maps for the four demo panes took 517 ms at `mapScale: 2` and 1092 ms at 3 (same
+throttling); at DPR 3 both look the same (mean difference 0.4 of 255), so maps stay at 2x on phones.
+
+Rules of thumb: up to ~6 lens elements (~4 on phones), large panels as plain frosted glass, animate with
 `transform` instead of size.
 
 ## Browser support
 
-| | DOM mode (`attach`) | WebGL mode (`webgl`) |
-|---|---|---|
-| Chrome, Edge, Opera, Brave, Arc | Real lens | Yes |
-| Firefox | Frosted fallback | Yes |
-| Safari (macOS, iOS) | Frosted fallback | Yes |
+| | DOM mode (`attach`) | `attach` + `backdrop` (glass over an img/video/canvas) | WebGL mode (`webgl`) |
+|---|---|---|---|
+| Chrome, Edge, Opera, Brave, Arc (desktop) | Real lens | Real lens | Yes |
+| Chrome, Samsung Internet, Edge, Opera, Brave (Android) | Real lens | Real lens | Yes |
+| Firefox (desktop and Android) | Frosted fallback | Lens via WebGL | Yes |
+| Safari (macOS, iOS) | Frosted fallback | Lens via WebGL | Yes |
 
-SVG filters inside `backdrop-filter` are a Chromium feature; the library detects it and falls back
-on its own.
+SVG filters inside `backdrop-filter` are a Chromium (Blink) feature. The library detects the engine
+by feature (`navigator.userAgentData`, then the user agent string on plain `http://` pages), checks that
+`backdrop-filter: url()` parses, and falls back on its own. On phones it keeps panes larger than a third
+of the screen frosted and steps the quality down (`balanced` → `fast` → `lean`) when the frame rate
+drops.
 
 ## License
 

@@ -58,6 +58,12 @@
       glass.invalidate();                // redraw once
     });
     canvas.addEventListener("pointerup", () => (drag = null));
+    canvas.addEventListener("pointercancel", () => (drag = null));
+    // Phones: a finger on a shape drags it instead of scrolling the page (elsewhere the page still scrolls).
+    canvas.addEventListener("touchstart", (e) => {
+      const t = e.touches[0], r = canvas.getBoundingClientRect();
+      if (glass && e.touches.length === 1 && glass.hit(t.clientX - r.left, t.clientY - r.top) >= 0) e.preventDefault();
+    }, { passive: false });
   </script>
 </body>
 </html>

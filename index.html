@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Orynex Liquid Glass — Demo</title>
 <meta name="description" content="Orynex Liquid Glass: a real refracting glass lens for the web. Free, no dependencies. Made by Micha Noel Donges · Orynex AI.">
 <style>
@@ -57,6 +57,16 @@ body { margin: 0; background: #0b0b0c; color: var(--ink); font: 15px/1.5 "Segoe 
 #gpu.nogl .gpu-nogl { display: block; }
 #gpu.nogl .gpu-label { display: none; }
 
+/* A picture (drawn into a canvas) with glass on it: in Chromium the SVG lens, in Firefox and Safari the
+   same lens through WebGL, because the card names its backdrop (data-orynex-backdrop). */
+#photo { height: 92vh; min-height: 520px; background: #0b0b0c; }
+#photo-src { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#photo-card { position: absolute; z-index: 2; left: 8vw; top: 14vh; width: min(360px, calc(100vw - 32px)); padding: 16px 20px 18px; border-radius: 28px; color: var(--ink); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 8px rgba(0, 0, 0, 0.35); }
+#photo-card b { display: block; font: 800 22px/1.15 "Segoe UI", system-ui, sans-serif; margin: 0 0 6px; }
+#photo-card span { display: block; font-size: 13.5px; line-height: 1.45; opacity: 0.95; }
+#photo-card i { font-style: normal; display: block; margin-top: 8px; font: 600 11.5px/1.3 Consolas, monospace; opacity: 0.8; }
+#photo-drop { position: absolute; z-index: 2; left: 62%; top: 40%; width: 150px; height: 150px; border-radius: 50%; }
+
 #grid {
   min-height: 110vh; padding: 12vh 6vw;
   background: linear-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, rgba(255, 255, 255, 0.13) 1px, transparent 1px) 0 0 / 32px 32px, #14161a;
@@ -96,6 +106,9 @@ footer a { color: var(--ink); }
 .glass { position: fixed; z-index: 10; color: var(--ink); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 8px rgba(0, 0, 0, 0.35); }
 [data-drag] { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 [data-drag].dragging { cursor: grabbing; }
+/* An element with a handle drags only by its handle; the rest stays scrollable by touch. */
+[data-drag]:has([data-drag-handle]) { touch-action: auto; cursor: auto; }
+[data-drag-handle] { touch-action: none; cursor: grab; }
 
 #nav { top: 18px; left: 50%; transform: translateX(-50%); height: calc(54px * var(--s)); padding: 0 calc(10px * var(--s)) 0 calc(22px * var(--s)); border-radius: 999px; display: flex; align-items: center; gap: calc(6px * var(--s)); font-size: calc(15px * var(--s)); white-space: nowrap; }
 #nav strong { margin-right: calc(10px * var(--s)); letter-spacing: 0.01em; }
@@ -162,16 +175,22 @@ footer a { color: var(--ink); }
 @keyframes plop { 0% { transform: scale(1, 1); } 28% { transform: scale(0.84, 0.88); } 60% { transform: scale(1.09, 1.04); } 82% { transform: scale(0.97, 0.99); } 100% { transform: scale(1, 1); } }
 #warm { position: fixed; left: 0; top: 0; opacity: 0.001; pointer-events: none; z-index: 0; }
 
+#panel .mode { cursor: default; }
 @media (max-width: 760px) {
   :root { --s: 0.8; }
+  #panel.closed .by { display: none; }
+  #panel.closed h2 { font-size: 15px; }
+  #panel.closed .mode { margin: 4px 0 0; }
+  #photo-card { left: 16px; top: auto; bottom: 34vh; }
+  #photo-drop { left: auto; right: 20px; top: 40vh; width: 120px; height: 120px; }
   #swap { order: 0; } .plop { order: 1; } #drop { order: 2; }
   #nav strong { display: none; }
   #pill { top: 50vh; }
   #lens { left: 16px; }
   #pill { left: 16px; width: min(calc(330px * var(--s)), calc(100vw - 32px)); }
   #card { left: auto; right: 16px; }
-  #dock { flex-wrap: wrap; justify-content: center; width: calc(100vw - 24px); row-gap: 8px; }
-  #panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 200px; max-height: 46vh; overflow: auto; padding: 12px 14px; }
+  #dock { flex-wrap: wrap; justify-content: center; width: calc(100vw - 24px); row-gap: 8px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  #panel { left: 12px; right: 12px; width: auto; top: auto; bottom: calc(176px + env(safe-area-inset-bottom)); max-height: 46vh; overflow: auto; overscroll-behavior: contain; padding: 12px 14px; }
   #panel .toggle { display: inline-block; float: right; font: inherit; font-size: 12px; color: var(--ink); background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
   #panel.closed .body { display: none; }
   .gpu-head { left: 16px; right: 16px; top: 90px; }
@@ -202,6 +221,16 @@ footer a { color: var(--ink); }
       <span class="gpu-info" id="gpu-info"></span>
     </div>
     <p class="gpu-nogl">This browser offers no WebGL, so the graphics-card glass is missing here.</p>
+  </section>
+
+  <section id="photo" class="scene" aria-label="Glass over a picture">
+    <canvas id="photo-src" aria-hidden="true"></canvas>
+    <div id="photo-card" data-orynex-glass data-orynex-backdrop="#photo-src" data-drag>
+      <b>Glass over a picture</b>
+      <span>This card names its backdrop. Chrome, Edge and Samsung Internet bend it with the SVG lens; Firefox (also on Android) and Safari bend the same picture with WebGL.</span>
+      <i id="photo-mode">…</i>
+    </div>
+    <div id="photo-drop" data-orynex-glass data-orynex-backdrop="#photo-src" data-drag title="Drag me"></div>
   </section>
 
   <section id="grid" class="scene" aria-label="Grids and edges">
@@ -254,13 +283,14 @@ footer a { color: var(--ink); }
 
 <aside id="panel" data-drag aria-label="Settings">
   <button class="toggle" type="button" id="toggle" aria-expanded="true">Hide</button>
-  <h2>Orynex Liquid Glass</h2>
+  <h2 data-drag-handle>Orynex Liquid Glass</h2>
+  <p class="mode" id="mode"><i></i><span>…</span></p>
   <p class="by">by Micha Noel Donges · <a href="https://github.com/70cacao/orynex-liquid-glass">Orynex AI</a> · <a href="https://github.com/70cacao/Orynex">Get Orynex</a> · <a href="https://www.youtube.com/@OrynexAI-Assistant">YouTube</a></p>
   <div class="body">
-    <p class="mode" id="mode"><i></i><span>…</span></p>
     <label class="ctl">Quality <output id="o-fps">… fps</output>
       <select id="quality">
         <option value="auto">Automatic</option>
+        <option value="lean">Lean (phones: small lenses only)</option>
         <option value="fast">Fast (no fringe)</option>
         <option value="balanced">Balanced (with fringe)</option>
         <option value="high">High (like Orynex, slow)</option>
@@ -274,6 +304,7 @@ footer a { color: var(--ink); }
     <label class="chk"><input id="move" type="checkbox" checked><span>Background moves</span></label>
     <label class="chk"><input id="soft" type="checkbox" checked><span>Soft corners (no crease on the diagonal)</span></label>
     <label class="chk"><input id="fallback" type="checkbox"><span>Show the fallback (like Firefox/Safari)</span></label>
+    <label class="chk"><input id="glbd" type="checkbox"><span>Picture glass via WebGL (as in Firefox/Safari)</span></label>
     <button class="reset" id="reset" type="button">Reset</button>
     <p class="hint">Drag the lens, the pill, the card, the bar and this panel. Scroll so text runs under the glass. Bottom: click an icon to swap, the group of three is a drop, the round buttons plop.</p>
   </div>
@@ -327,13 +358,18 @@ footer a { color: var(--ink); }
   const scaleNow = () => parseFloat(getComputedStyle(root).getPropertyValue("--s")) || 1;
   if (query.get("q")) G.configure({ quality: query.get("q") });
   if (query.has("hard-corners")) G.configure({ softCorners: false });
+  if (query.has("map")) G.configure({ mapScale: Number(query.get("map")) || 2 });
+  if (query.has("gl")) G.configure({ webglBackdrop: "always" });   // the WebGL path even where the SVG lens runs
 
   /* =====================================================================================
      Merging drops for the DOM (SVG lens): every frame of the 300 ms animation gets its own lens
      map, computed up front from the merged shape. Playing only switches the filter.
      ===================================================================================== */
   const DURATION = 300;   // Orynex rule: no animation longer than 300 ms
-  const FRAMES = 19;      // 18 steps ≈ 60 fps
+  // 18 steps ≈ 60 fps. Phones: 12 steps at 1.5x map resolution — the frames are built up front on the main
+  // thread, and a mid-range phone needed ~13 s for the full set (measured with 4x CPU throttling).
+  const FRAMES = G.mobile ? 13 : 19;
+  const MORPH_SCALE = G.mobile ? 1.5 : 0;
   const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   /** Travel with a spring: overshoots by 5 % and swings back. */
   function spring(t, until = 0.7, over = 0.05) {
@@ -451,11 +487,12 @@ footer a { color: var(--ink); }
             const f = 1 - 1 / m;
             return [(best.x - px) * f, (best.y - py) * f];
           };
-          const maps = A.buildMaps(g.w, g.h, A.lensSampler(sh.sdf, R, g.S, mag), false);
+          const maps = A.buildMaps(g.w, g.h, A.lensSampler(sh.sdf, R, g.S, mag), false, MORPH_SCALE);
           const id = `ogm-${this.name}-${gen}-${seq}-${k}`;
           A.addFilter(id, g.w, g.h, A.filterBody(maps, { mask: true }));
           frames[seq].push({ id, light: maps.light, shade: maps.shade });
-          await new Promise((res) => setTimeout(res, 0));
+          // Phones: build only while the page is idle, so scrolling stays smooth meanwhile.
+          await new Promise((res) => (G.mobile && window.requestIdleCallback ? requestIdleCallback(() => res(), { timeout: 400 }) : setTimeout(res, 0)));
         }
       }
       await warm(frames, g);
@@ -611,6 +648,12 @@ footer a { color: var(--ink); }
     };
     cv.addEventListener("pointerup", end);
     cv.addEventListener("pointercancel", end);
+    // Touch: the section scrolls vertically (touch-action: pan-y). A finger that lands on a shape must not
+    // scroll, or the browser cancels the drag as soon as it moves up or down.
+    cv.addEventListener("touchstart", (e) => {
+      const t = e.touches[0], r = cv.getBoundingClientRect();
+      if (e.touches.length === 1 && hit(t.clientX - r.left, t.clientY - r.top)) e.preventDefault();
+    }, { passive: false });
     $("gpu-swap").addEventListener("click", () => {
       const drops = items.filter((s) => s.k > 0);
       if (drops.length < 2 || [...anims.values()].some((a) => a.kind === "swap")) return;
@@ -662,6 +705,43 @@ footer a { color: var(--ink); }
   })();
 
   /* =====================================================================================
+     A picture with glass on it. The cards name it as their backdrop (data-orynex-backdrop), so
+     Firefox and Safari bend it with WebGL where they can't run the SVG lens.
+     ===================================================================================== */
+  const photo = (() => {
+    const sec = $("photo"), cv = $("photo-src");
+    function draw() {
+      const r = sec.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+      const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      const x = cv.getContext("2d");
+      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sky = x.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, "#0d2a52"); sky.addColorStop(0.45, "#3b7bd6"); sky.addColorStop(0.68, "#ffb36b"); sky.addColorStop(0.7, "#2a1a12"); sky.addColorStop(1, "#0d0d0d");
+      x.fillStyle = sky; x.fillRect(0, 0, w, h);
+      x.fillStyle = "#fff3c4"; x.shadowColor = "#ffd27a"; x.shadowBlur = 50;
+      x.beginPath(); x.arc(w * 0.66, h * 0.5, Math.max(40, Math.min(w, h) * 0.09), 0, Math.PI * 2); x.fill();
+      x.shadowBlur = 0;
+      for (const [k, c, amp] of [[0.6, "#1c2433", 0.12], [0.66, "#121822", 0.08]]) {
+        x.fillStyle = c; x.beginPath(); x.moveTo(0, h);
+        for (let i = 0; i <= 24; i++) x.lineTo((w * i) / 24, h * k - Math.abs(Math.sin(i * 1.7 + k * 9)) * h * amp);
+        x.lineTo(w, h); x.fill();
+      }
+      x.strokeStyle = "rgba(255,255,255,0.5)"; x.lineWidth = 1;
+      for (let yy = h * 0.74; yy < h; yy += 9) { x.beginPath(); x.moveTo(0, yy); x.lineTo(w, yy); x.stroke(); }
+      x.font = `900 ${Math.max(60, Math.min(190, w * 0.16))}px "Segoe UI", system-ui, sans-serif`;
+      x.fillStyle = "#ff5a1f"; x.fillText("PICTURE", w * 0.04, h * 0.93);
+      x.font = `600 13px Consolas, "Cascadia Mono", monospace`; x.fillStyle = "rgba(255,255,255,0.85)";
+      for (let i = 0; i < 6; i++) x.fillText("A canvas behind the glass: bent by the SVG lens or by WebGL. 0123456789 {}[]", 14, 22 + i * 17);
+      for (const el of sec.querySelectorAll("[data-orynex-glass]")) G.attach(el).update();   // re-upload for WebGL
+    }
+    let t = 0;
+    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(draw, 120); }).observe(sec);
+    draw();
+    return { draw };
+  })();
+
+  /* =====================================================================================
      Controls
      ===================================================================================== */
   // Plopping buttons
@@ -671,13 +751,18 @@ footer a { color: var(--ink); }
   }
   // Dragging
   for (const el of document.querySelectorAll("[data-drag]")) {
+    const handle = el.querySelector("[data-drag-handle]");
     el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || e.target.closest("input, button, a, label, select, textarea")) return;
+      if (handle && !handle.contains(e.target)) return;
+      // Fixed glass moves in the viewport, absolute glass inside its section.
+      const box = () => { const p = el.offsetParent; if (getComputedStyle(el).position === "fixed" || !p) return { left: 0, top: 0, width: innerWidth, height: innerHeight }; const b = p.getBoundingClientRect(); return { left: b.left + p.clientLeft, top: b.top + p.clientTop, width: p.clientWidth, height: p.clientHeight }; };
       const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
       el.setPointerCapture(e.pointerId); el.classList.add("dragging");
       const move = (ev) => {
-        const x = Math.min(Math.max(0, ev.clientX - ox), innerWidth - r.width);
-        const y = Math.min(Math.max(0, ev.clientY - oy), innerHeight - r.height);
+        const b = box();
+        const x = Math.min(Math.max(0, ev.clientX - ox - b.left), b.width - r.width);
+        const y = Math.min(Math.max(0, ev.clientY - oy - b.top), b.height - r.height);
         Object.assign(el.style, { left: `${x}px`, top: `${y}px`, right: "auto", bottom: "auto", transform: "none" });
       };
       const up = () => { el.classList.remove("dragging"); el.removeEventListener("pointermove", move); };
@@ -690,7 +775,7 @@ footer a { color: var(--ink); }
   // Keep dragged glass on screen when the window shrinks
   addEventListener("resize", () => {
     for (const el of document.querySelectorAll("[data-drag]")) {
-      if (!el.style.left) continue;
+      if (!el.style.left || getComputedStyle(el).position !== "fixed") continue;
       const r = el.getBoundingClientRect();
       el.style.left = `${Math.min(Math.max(0, r.left), Math.max(0, innerWidth - r.width))}px`;
       el.style.top = `${Math.min(Math.max(0, r.top), Math.max(0, innerHeight - r.height))}px`;
@@ -702,10 +787,16 @@ footer a { color: var(--ink); }
   function showMode() {
     const mode = $("mode"), on = A.lensOn;
     mode.classList.toggle("fb", !on);
-    const names = { fast: "fast", balanced: "balanced", high: "high" };
-    mode.querySelector("span").textContent = on
-      ? `Lens active · ${names[G.level]}${G.settings.quality === "auto" ? " (auto)" : ""}`
-      : G.supported ? "Fallback: frosted glass (for comparison)" : "Fallback: frosted glass — this browser has no SVG filters in backdrop-filter";
+    const names = { fast: "fast", balanced: "balanced", high: "high", lean: "lean" };
+    const lenses = [...document.querySelectorAll("[data-orynex-glass]")].map((el) => G.modeOf(el));
+    const count = (m) => lenses.filter((x) => x === m).length;
+    const where = `${G.mobile ? "phone/tablet" : "desktop"} · DPR ${(+devicePixelRatio).toFixed(2)}`;
+    mode.querySelector("span").textContent = (on
+      ? `Lens active · ${names[G.level]}${G.settings.quality === "auto" ? " (auto)" : ""} · ${count("lens")} lens, ${count("frosted")} frosted, ${count("webgl")} WebGL`
+      : G.supported ? "Fallback: frosted glass (for comparison)" : `No SVG lens in this browser: frosted glass, ${count("webgl")} WebGL`) + ` · ${where}`;
+    mode.title = navigator.userAgent;
+    const pm = { lens: "SVG lens (bends the page itself)", webgl: "WebGL (bends the picture)", frosted: "frosted glass", none: "—" };
+    $("photo-mode").textContent = `Now: ${pm[G.modeOf($("photo-card"))]}`;
   }
   let morphTimer = 0;
   const rebuildMorphsSoon = () => { clearTimeout(morphTimer); morphTimer = setTimeout(() => morphs.forEach((m) => (A.lensOn ? m.build() : m.setGeometry())), 220); };
@@ -727,6 +818,7 @@ footer a { color: var(--ink); }
   fb.checked = !A.lensOn; fb.disabled = !G.supported;
   fb.addEventListener("change", () => {
     G.configure({ enabled: !fb.checked });
+    glbd.disabled = !A.lensOn;
     showMode();
     if (A.lensOn && morphs.some((m) => !m.frames)) buildMorphs();
     morphs.forEach((m) => m.rest());
@@ -742,7 +834,11 @@ footer a { color: var(--ink); }
     $("toggle").setAttribute("aria-expanded", String(!closed));
   });
   if (matchMedia("(max-width: 760px)").matches) $("toggle").click();
-  setInterval(() => { $("o-fps").textContent = `${G.fps} fps`; }, 1000);
+  const glbd = $("glbd");
+  glbd.checked = G.settings.webglBackdrop === "always" || !A.lensOn;
+  glbd.disabled = !A.lensOn;
+  glbd.addEventListener("change", () => { G.configure({ webglBackdrop: glbd.checked ? "always" : "auto" }); showMode(); });
+  setInterval(() => { $("o-fps").textContent = `${G.fps} fps`; showMode(); }, 1000);
   showMode();
   window.demo = { G, morphs, gpu };
 })();
