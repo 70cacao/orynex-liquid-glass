@@ -175,10 +175,11 @@ OrynexGlass.fps         // frames per second, measured
 ```
 
 Quality levels: `balanced` = full look incl. colour fringe; `fast` = no fringe, about twice the
-frame rate; `lean` = `fast`, and only the four smallest elements keep the lens (anything above 12 % of
-the screen turns frosted), for slow phones; `high` = exactly the desktop look (2 samples + fine maps),
+frame rate; `lean` = `fast`, and at most the six smallest elements keep the lens (anything above 12 %
+of the screen turns frosted), for slow phones; `high` = exactly the desktop look (2 samples + fine maps),
 slow, for screenshots. `auto` starts at `balanced`, drops to `fast` if the page stays under 45 fps
-and to `lean` if it then stays under 28 fps. It fires `window` event `orynexglass:quality`. On phones
+and to `lean` if it then stays under 28 fps; from `lean` it goes back to `fast` once if the page then
+runs at 50+ fps for 5 s (a slow start rather than a slow phone). It fires `window` event `orynexglass:quality`. On phones
 `auto` also keeps any pane larger than 35 % of the screen frosted from the start.
 
 ### Glass over a picture in every browser (`backdrop`)

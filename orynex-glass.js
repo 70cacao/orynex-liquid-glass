@@ -218,7 +218,7 @@
     high: { ss: true, fine: true, mono: false, overlay: false, sat: true },
     balanced: { ss: false, fine: false, mono: false, overlay: true, sat: false },
     fast: { ss: false, fine: false, mono: true, overlay: true, sat: false },
-    // lean = fast, and only the smaller elements keep the lens (see overBudget): for slow phones.
+    // lean = fast, and big or surplus elements turn frosted (see overBudget): for slow phones.
     lean: { ss: false, fine: false, mono: true, overlay: true, sat: false, lean: true },
   };
   var autoLevel = "balanced";
@@ -351,7 +351,8 @@
   /**
    * Lens budget: the lens costs GPU time in proportion to its area x pixel ratio², every frame the content
    * behind it moves. On phones (quality "auto") a pane larger than 35 % of the screen stays frosted glass;
-   * at the "lean" level so does anything above 12 % of the screen, and only the four smallest keep the lens.
+   * at the "lean" level so does anything above 12 % of the screen, and at most six elements keep the lens
+   * (the smallest ones).
    */
   function overBudget(w, h) {
     var view = Math.max(1, global.innerWidth * global.innerHeight), a = w * h;
@@ -361,7 +362,7 @@
     var areas = [];
     attached.forEach(function (e) { if (!glPanes.has(e)) areas.push(Math.round(e.offsetWidth) * Math.round(e.offsetHeight)); });
     areas.sort(function (x, y) { return x - y; });
-    return areas.length > 4 && a > areas[3];
+    return areas.length > 6 && a > areas[5];
   }
   function unlens(el, frosted) {
     mirrorUnmount(el);   // mirror hook: over budget or drawn by WebGL = no page copy either
@@ -517,7 +518,7 @@
   /* ==========================================================================================
      Auto quality: start balanced, drop to fast once if the page stays under 45 fps
      ========================================================================================== */
-  var meterOn = false, fpsNow = 0, lastHeavy = 0;
+  var meterOn = false, fpsNow = 0, lastHeavy = 0, recovered = false;
   function startMeter() {
     if (meterOn) return;
     meterOn = true;
@@ -530,14 +531,18 @@
         frames = 0; last = now;
         // Do not judge while maps are being built (the page is busy then, not slow).
         var settled = !api.busy && now - lastHeavy > 2000;
-        // balanced -> fast below 45 fps; fast -> lean below 28 fps (a 30 Hz battery saver alone does not trigger it).
-        var next = autoLevel === "balanced" ? ["fast", 45] : autoLevel === "fast" ? ["lean", 28] : null;
+        // balanced -> fast below 45 fps; fast -> lean below 28 fps (a 30 Hz battery saver alone does not trigger
+        // it). lean -> fast once more if the page then runs at 50+ fps for 5 s: the start was slow (copies and
+        // maps being built on a phone), not the page. [next level, threshold, seconds, down?]
+        var next = autoLevel === "balanced" ? ["fast", 45, 3, true] : autoLevel === "fast" ? ["lean", 28, 3, true]
+          : autoLevel === "lean" && !recovered ? ["fast", 50, 5, false] : null;
         if (settings.quality === "auto" && next && (lensOn() || mirrorOn()) && paneOf.size && settled) {   // mirror hook
           samples.push(fpsNow);
-          if (samples.length >= 3) {
+          if (samples.length >= next[2]) {
             var avg = samples.reduce(function (a, b) { return a + b; }, 0) / samples.length;
             samples.length = 0;
-            if (avg < next[1]) {
+            if (next[3] ? avg < next[1] : avg >= next[1]) {
+              if (!next[3]) recovered = true;
               autoLevel = next[0];
               lastHeavy = now;
               refitAll();
@@ -557,7 +562,7 @@
     if ("fringe" in opts && opts.fringe !== settings.fringe) rebuild = true;
     if ("softCorners" in opts && !!opts.softCorners !== settings.softCorners) rebuild = true;
     if ("mapScale" in opts && opts.mapScale !== settings.mapScale) rebuild = true;
-    if ("quality" in opts && opts.quality !== settings.quality) { rebuild = true; if (opts.quality === "auto") autoLevel = "balanced"; }
+    if ("quality" in opts && opts.quality !== settings.quality) { rebuild = true; if (opts.quality === "auto") { autoLevel = "balanced"; recovered = false; } }
     for (var k in opts) if (k in settings) settings[k] = k === "softCorners" || k === "enabled" || k === "followPointer" ? !!opts[k] : opts[k];
     doc.documentElement.style.setProperty("--og-k", Number(settings.gloss).toFixed(2));
     doc.querySelectorAll("filter feDisplacementMap[data-og-base]").forEach(function (d) {

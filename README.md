@@ -128,7 +128,7 @@ frame cap, so the numbers show headroom, not a phone's real frame rate):
 |---|---|---|
 | `balanced` | 49 | 8 |
 | `fast` | 114 | 8 |
-| `lean` | 139 | 4 (the rest frosted) |
+| `lean` | 125 | 6 (the rest frosted) |
 
 Building the lens maps for the four demo panes took 517 ms at `mapScale: 2` and 1092 ms at 3 (same
 throttling); at DPR 3 both look the same (mean difference 0.4 of 255), so maps stay at 2x on phones.
