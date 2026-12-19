@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orynex Liquid Glass — iPhone filter test 3</title>
+<title>Orynex Liquid Glass — iPhone filter test 4</title>
 <style>
   body { margin: 0; padding: 8px; background: #111; color: #eee; font: 11px/1.25 system-ui, sans-serif; }
   h1 { font-size: 14px; margin: 0 0 2px; }
@@ -12,13 +12,15 @@
   .cell { background: #1c1c1e; border-radius: 8px; padding: 4px; min-height: 92px; }
   .cell b { display: block; font-size: 11px; margin: 0 0 3px; min-height: 26px; }
   .box { position: relative; width: 100px; height: 60px; }
+  @keyframes move { from { transform: translateX(-20px); } to { transform: translateX(60px); } }
+  .mover { position: absolute; left: 20px; top: 10px; width: 40px; height: 40px; border-radius: 50%; background: #3d7bff; animation: move 3s ease-in-out infinite alternate; }
 </style>
 </head>
 <body>
-<h1>iPhone filter test 3</h1>
+<h1>iPhone filter test 4</h1>
 <p id="ua"></p>
 <div class="grid" id="grid"></div>
-<script src="orynex-glass.js?b=2026-12-19.4"></script>
+<script src="orynex-glass.js?b=2026-12-19.5"></script>
 <script>
 (() => {
   document.getElementById("ua").textContent = navigator.userAgent + " · DPR " + devicePixelRatio + " · build " + ((window.OrynexGlass && OrynexGlass.build) || "old");
@@ -32,26 +34,25 @@
     grid.appendChild(c);
     try { if (after) after(c.querySelector(".box")); } catch (err) { c.querySelector("b").textContent += " ERR " + err.message; }
   }
-  // The filtered element: 100 x 60, clips, carries the lens filter.
-  const F = (inner, extra = "") => `<div class="f" style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;filter:url(#lens);${extra}">${inner}</div>`;
-  const big = (h, css) => `<div style="width:400px;height:${h}px;background:${S};${css}"></div>`;
+  const F = (inner, extra = "") => `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;filter:url(#lens);${extra}">${inner}</div>`;
+  const big = (h, css, inner = "") => `<div style="width:400px;height:${h}px;background:${S};${css}">${inner}</div>`;
+  const glass = (move, back) => [`${back}<div class="g" data-og-move="${move}" style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px"></div>`,
+    (b) => { OrynexGlass.configure({ mirror: true }); OrynexGlass.attach(b.querySelector(".g")); }];
+  const stripesBack = `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;background:${S}"></div>`;
+  const moverBack = `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;overflow:hidden;background:${S}"><div class="mover"></div></div>`;
 
-  cell("1 small child (works)", F(big(60, "")));
-  cell("2 abs child 400x1000 moved", F(big(1000, "position:absolute;left:-150px;top:-470px")));
-  cell("3 abs child 400x2000 moved", F(big(2000, "position:absolute;left:-150px;top:-970px")));
-  cell("4 abs child 400x4000 moved", F(big(4000, "position:absolute;left:-150px;top:-1970px")));
-  cell("5 static child 400x4000, margin", F(big(4000, "margin:-1970px 0 0 -150px")));
-  cell("6 transform child 400x4000", F(big(4000, "transform:translate(-150px,-1970px)")));
-  cell("7 scroller, static 400x4000", F(`<div class="sc" style="width:100px;height:60px;overflow:hidden">${big(4000, "")}</div>`), (b) => { const s = b.querySelector(".sc"); s.scrollTop = 1970; s.scrollLeft = 150; });
-  cell("8 scroller, abs child 400x4000", F(`<div class="sc" style="position:relative;width:100px;height:60px;overflow:hidden"><div style="position:relative;width:400px;height:4000px">${big(4000, "position:absolute;left:0;top:0")}</div></div>`), (b) => { const s = b.querySelector(".sc"); s.scrollTop = 1970; s.scrollLeft = 150; });
-  cell("9 background-position (no child)", F("", `background:${S} -150px 0/400px 60px`));
-  cell("10 like 6 + clip-path inset(0)", F(big(4000, "transform:translate(-150px,-1970px)"), "clip-path:inset(0 round 30px)"));
-  cell("11 like 6, child will-change", F(big(4000, "transform:translate(-150px,-1970px);will-change:transform")));
-  cell("12 like 6, filter el. will-change", F(big(4000, "transform:translate(-150px,-1970px)"), "will-change:transform"));
-  cell("13 wide child 4000x60 moved", F(`<div style="position:absolute;left:-1950px;top:0;width:4000px;height:60px;background:${S}"></div>`));
-  cell("14 two levels: filter > clip > big", F(`<div style="position:absolute;inset:0;overflow:hidden;contain:strict">${big(4000, "transform:translate(-150px,-1970px)")}</div>`));
-  cell("15 library mirror (current)", `<div style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px;background:${S}"></div><div class="g" style="position:absolute;left:0;top:0;width:100px;height:60px;border-radius:30px"></div>`,
-    (b) => { OrynexGlass.configure({ mirror: true }); OrynexGlass.attach(b.querySelector(".g")); });
+  cell("1 reference (works)", F(big(60, "")));
+  cell("2 small child, transform 10px", F(big(60, "transform:translate(-10px,0)")));
+  cell("3 scroller > transformed big", F(`<div class="sc" style="width:100px;height:60px;overflow:hidden">${big(4000, "transform:translate(0,10px)")}</div>`), (b) => { const s = b.querySelector(".sc"); s.scrollTop = 1970; s.scrollLeft = 150; });
+  cell("4 big abs, wide transformed row inside", F(big(2000, "position:absolute;left:-150px;top:-970px", `<div style="position:absolute;left:-800px;top:970px;width:1825px;height:60px;background:${S};transform:translateX(30px)"></div>`)));
+  cell("5 small animated circle inside", F(big(60, "", `<div class="mover"></div>`)));
+  cell("6 rotated small inside", F(big(60, "position:relative", `<div style="position:absolute;left:30px;top:10px;width:40px;height:40px;background:#3d7bff;transform:rotate(30deg)"></div>`)));
+  cell("7 mirror, scroll (NEW default)", ...glass("scroll", stripesBack));
+  cell("8 mirror, position", ...glass("position", stripesBack));
+  cell("9 mirror, old transform", ...glass("transform", stripesBack));
+  cell("10 mirror scroll over moving circle", ...glass("scroll", moverBack));
+  cell("11 big abs child + animated circle", F(big(2000, "position:absolute;left:-150px;top:-970px", `<div class="mover" style="top:980px;left:170px"></div>`)));
+  cell("12 old 6: transform big (fails)", F(big(4000, "transform:translate(-150px,-1970px)")));
 })();
 </script>
 </body>

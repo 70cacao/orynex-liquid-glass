@@ -27,7 +27,7 @@
   var doc = global.document;
   var SVGNS = "http://www.w3.org/2000/svg";
   var VERSION = "1.0.0";
-  var BUILD = "2026-12-19.4";   // which file a phone really runs (caches!)
+  var BUILD = "2026-12-19.5";   // which file a phone really runs (caches!)
 
   /* ==========================================================================================
      Can this browser run SVG filters inside backdrop-filter? Only Chromium does.
@@ -973,6 +973,11 @@
   var SHADOW_OK = !!(global.Element && Element.prototype.attachShadow) && typeof global.ResizeObserver === "function" &&
     typeof global.MutationObserver === "function";
   settings.mirror = "auto";   // "auto" = WebKit only; true = everywhere (testing in Chrome); false = off
+  // How the copy is moved under the glass: "scroll" (default) or "position" (left/top). Never a CSS transform:
+  // a real iPhone (iOS 27) draws nothing, or nothing bent, for a filtered element whose large content is moved
+  // by a transform (test page, owner's screenshots), while scrolled or positioned content works.
+  settings.mirrorMove = "scroll";
+  var MIRROR_PAD = 2048;   // room around the copy so the view can always scroll to it
   function mirrorOn() {
     var m = settings.mirror;
     return settings.enabled && SHADOW_OK && (m === true || (m === "auto" && WEBKIT));
@@ -999,7 +1004,7 @@
       ".og-mirror-on .og-glass.og-mirrored::after{display:block;background-image:var(--og-lmap,none);opacity:min(1,calc(.9*var(--og-k)))}",
       ".og-mbox{position:absolute;top:0;right:0;bottom:0;left:0;margin:0;padding:0;border:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:-1;display:none}",
       ".og-mirror-on .og-mirrored>.og-mbox{display:block}",
-      ".og-mview{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;contain:strict;pointer-events:none}",
+      ".og-mview{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none}",
       ".og-mskin{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;pointer-events:none;" + skinCss() + "}",
     ].join("");
     (doc.head || doc.documentElement).appendChild(s);
@@ -1030,7 +1035,7 @@
     var root = view.attachShadow({ mode: "open" });
     var sheet = doc.createElement("style");
     root.appendChild(sheet);
-    var st = { el: el, box: box, view: view, root: root, sheet: sheet, links: [], html: null, body: null, map: new Map(), media: [], fixed: [],
+    var st = { el: el, box: box, view: view, move: el.getAttribute("data-og-move") || settings.mirrorMove, root: root, sheet: sheet, links: [], html: null, body: null, map: new Map(), media: [], fixed: [],
       id: "", built: false, tx: NaN, ty: NaN, bw: -1, bh: -1 };
     el.appendChild(box);
     mirrors.set(el, st);
@@ -1126,8 +1131,9 @@
       // One copy that fails must not take the others down; that glass simply stays frosted.
       try { buildMirror(st, css, fixed); } catch (err) { mirrorError = err; if (global.console) console.error("OrynexGlass mirror:", err); }
     });
+    mirrors.forEach(applyMirrorFilter);   // first: a hidden view cannot be scrolled into place
     syncAll();
-    mirrors.forEach(function (st) { applyMirrorFilter(st); syncAnims(st); });
+    mirrors.forEach(syncAnims);
     glOwn.forEach(function (g) { g.invalidate(); });
     kick(300);
   }
@@ -1308,13 +1314,24 @@
     // Untransformed top-left of the padding box (a centred scale or a translate keep the centre).
     var ox = r.left + (r.width - el.offsetWidth) / 2 + el.clientLeft, oy = r.top + (r.height - el.offsetHeight) / 2 + el.clientTop;
     var tx = b.left - ox, ty = b.top - oy;
-    if (tx !== st.tx || ty !== st.ty) {
-      st.tx = tx; st.ty = ty;
-      force(st.body, { transform: "translate(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px)" });
-    }
     if (b.width !== st.bw || b.height !== st.bh) {
       st.bw = b.width; st.bh = b.height;
       force(st.body, { width: b.width + "px", height: b.height + "px" });
+      if (st.move === "scroll") force(st.html, { width: (2 * MIRROR_PAD + b.width) + "px", height: (2 * MIRROR_PAD + b.height) + "px" });
+      st.tx = NaN;
+    }
+    if (st.move === "scroll") {
+      // The copy sits MIRROR_PAD into a larger stand-in <html>; the view scrolls to the right spot and the
+      // copy takes the sub-pixel rest as its left/top. The scroll position is checked every time: a hidden
+      // view (before its filter is ready) or a rebuild loses it.
+      var sx = Math.round(MIRROR_PAD - tx), sy = Math.round(MIRROR_PAD - ty);
+      if (tx !== st.tx || ty !== st.ty) { st.tx = tx; st.ty = ty; force(st.body, { left: (sx + tx).toFixed(2) + "px", top: (sy + ty).toFixed(2) + "px" }); }
+      if (Math.round(st.view.scrollLeft) !== sx) st.view.scrollLeft = sx;
+      if (Math.round(st.view.scrollTop) !== sy) st.view.scrollTop = sy;
+    } else if (tx !== st.tx || ty !== st.ty) {
+      st.tx = tx; st.ty = ty;
+      if (st.move === "transform") force(st.body, { transform: "translate(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px)" });   // the old way (tests only)
+      else force(st.body, { left: tx.toFixed(2) + "px", top: ty.toFixed(2) + "px" });
     }
     for (var i = 0; i < st.fixed.length; i++) {
       var p = st.fixed[i], q = p[0].getBoundingClientRect(), par = p[1].offsetParent;
