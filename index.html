@@ -348,7 +348,7 @@ footer a { color: var(--ink); }
   </filter>
 </svg>
 
-<script src="orynex-glass.js?b=2026-12-19.6"></script>
+<script src="orynex-glass.js?b=2026-12-19.7"></script>
 <script>
 (() => {
   "use strict";
@@ -544,6 +544,15 @@ footer a { color: var(--ink); }
   }
 
   /* ---------- Put the lens on everything marked data-orynex-glass ---------- */
+  // Debug switches for finding what stops the lens on a phone (used by bisect.html):
+  //   ?nogl  no WebGL sections · ?move=scroll|position · ?skip=<selector> (left out of the mirror copies)
+  //   ?truncate  only the colour section stays (a short page)
+  const NOGL = query.has("nogl");
+  if (query.has("move")) G.configure({ mirrorMove: query.get("move") });
+  if (query.has("truncate")) document.querySelectorAll("main > *:not(#colour)").forEach((n) => n.remove());
+  if (query.has("skip")) document.querySelectorAll(query.get("skip")).forEach((n) => n.setAttribute("data-og-skip", ""));
+  if (NOGL) document.querySelectorAll("#photo [data-orynex-glass]").forEach((n) => n.removeAttribute("data-orynex-glass"));
+  if (query.has("clean")) ["panel", "dock"].forEach((id) => { $(id).style.display = "none"; });   // bisect: only the four glasses
   G.attachAll();
   const morphs = [new Morph($("swap"), "swap"), new Morph($("drop"), "drop")];
   const buildMorphs = () => morphs.forEach((m) => m.build());
@@ -555,6 +564,7 @@ footer a { color: var(--ink); }
      the shader bends it; the drops are one distance field and merge live, every frame.
      ===================================================================================== */
   const gpu = (() => {
+    if (NOGL || !$("gpu")) return null;
     const sec = $("gpu"), cv = $("gpu-canvas"), label = $("gpu-label");
     const scene = document.createElement("canvas");
     const OVER = 1.14;   // room to drift
@@ -718,6 +728,7 @@ footer a { color: var(--ink); }
      Firefox and Safari bend it with WebGL where they can't run the SVG lens.
      ===================================================================================== */
   const photo = (() => {
+    if (NOGL || !$("photo")) return null;
     const sec = $("photo"), cv = $("photo-src");
     function draw() {
       const r = sec.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
@@ -808,8 +819,8 @@ footer a { color: var(--ink); }
       (pageError || A.mirrorError ? ` · ⚠ ${pageError || "mirror: " + A.mirrorError.message}` : "");
     mode.title = navigator.userAgent;
     const pm = { lens: "SVG lens (bends the page itself)", mirror: "mirror lens (bends the page copy)", webgl: "WebGL (bends the picture)", frosted: "frosted glass", none: "—" };
-    const pmText = `Now: ${pm[G.modeOf($("photo-card"))]}`;
-    if ($("photo-mode").textContent !== pmText) $("photo-mode").textContent = pmText;   // no DOM change every second
+    const pmText = $("photo-card") ? `Now: ${pm[G.modeOf($("photo-card"))]}` : "";
+    if ($("photo-mode") && $("photo-mode").textContent !== pmText) $("photo-mode").textContent = pmText;   // no DOM change every second
   }
   let morphTimer = 0;
   const rebuildMorphsSoon = () => { clearTimeout(morphTimer); morphTimer = setTimeout(() => morphs.forEach((m) => (A.lensOn || A.mirrorOn ? m.build() : m.setGeometry())), 220); };

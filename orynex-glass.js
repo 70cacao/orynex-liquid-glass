@@ -27,7 +27,7 @@
   var doc = global.document;
   var SVGNS = "http://www.w3.org/2000/svg";
   var VERSION = "1.0.0";
-  var BUILD = "2026-12-19.6";   // which file a phone really runs (caches!)
+  var BUILD = "2026-12-19.7";   // which file a phone really runs (caches!)
 
   /* ==========================================================================================
      Can this browser run SVG filters inside backdrop-filter? Only Chromium does.
